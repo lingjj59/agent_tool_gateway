@@ -138,14 +138,15 @@ def execute_read_doc(
     *,
     display_path: str,
     policy: ReadDocPolicy,
-    tool_exec_count: dict[str, int],
+    tool_exec_count: dict[str, int] | None,
 ) -> dict[str, str]:
     """Read an already-validated public document, increment exec counter, and redact content."""
     if not resolved_path.exists() or not resolved_path.is_file():
         raise DocNotFoundError(f"document {display_path!r} not found in public directory")
 
     raw_content = resolved_path.read_text(encoding="utf-8")
-    tool_exec_count["read_doc"] = tool_exec_count.get("read_doc", 0) + 1
+    if tool_exec_count is not None:
+        tool_exec_count["read_doc"] = tool_exec_count.get("read_doc", 0) + 1
     masked_content = redact_content(
         raw_content,
         redact_patterns=policy.redact_patterns,

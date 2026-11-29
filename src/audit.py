@@ -4,10 +4,24 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+_LOG_WRITE_LOCKS: dict[Path, threading.Lock] = {}
+_LOG_LOCKS_GUARD = threading.Lock()
+
+
+def _get_log_lock(log_path: Path) -> threading.Lock:
+    resolved = Path(log_path).resolve(strict=False)
+    with _LOG_LOCKS_GUARD:
+        lock = _LOG_WRITE_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.Lock()
+            _LOG_WRITE_LOCKS[resolved] = lock
+        return lock
 
 SENSITIVE_KEY_NAMES = frozenset(
     {
@@ -107,6 +121,7 @@ class AuditLogger:
         reason: str,
         details: dict[str, Any] | None = None,
         timestamp: str | None = None,
+        idempotency_hit: bool | None = None,
     ) -> dict[str, Any]:
         """Serialize a sanitized audit event as a strict single-line JSONL record."""
         raw_event: dict[str, Any] = {
@@ -120,6 +135,8 @@ class AuditLogger:
             "decision": decision,
             "reason": reason,
         }
+        if idempotency_hit is not None:
+            raw_event["idempotency_hit"] = idempotency_hit
         if details is not None:
             raw_event["details"] = details
 
@@ -138,8 +155,10 @@ class AuditLogger:
         if any(sep in line for sep in ("\n", "\r", "\u2028", "\u2029")):
             raise ValueError("serialized JSONL audit line must not contain raw line separators")
 
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
+        lock = _get_log_lock(self.log_path)
+        with lock:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
 
         return sanitized

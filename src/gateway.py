@@ -1,9 +1,11 @@
-"""Core gateway 5-step invocation pipeline (T-03: budget steps 1-2 + auth/path step 3 + tools step 5)."""
+"""Core gateway 5-step invocation pipeline (T-04: budget + auth/path + idempotency + tools)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+import sqlite3
+import threading
 from typing import Any
 from uuid import uuid4
 
@@ -13,6 +15,13 @@ from src.audit import AuditLogger
 from src.auth import AuthorizationError, authorize_tool_call
 from src.config import GatewayConfig
 from src.db import get_connection, init_db, transaction
+from src.idempotency import (
+    IdempotencyConflictError,
+    build_replay_response,
+    compute_params_hash,
+    get_idempotency_record,
+    save_idempotency_record,
+)
 from src.policy import GatewayPolicy, RolePolicy, load_policy
 from src.tools.read_doc import (
     DocNotFoundError,
@@ -90,6 +99,7 @@ class GatewayService:
             "create_ticket": 0,
             "send_email": 0,
         }
+        self._exec_count_lock = threading.Lock()
 
     def _build_audit_logger(self, policy: GatewayPolicy) -> AuditLogger:
         return AuditLogger(
@@ -133,6 +143,54 @@ class GatewayService:
             "reason": error_code,
             "detail": detail,
         }
+
+    def _build_success_response(
+        self,
+        *,
+        request_id: str,
+        request: ToolInvokeRequest,
+        policy_version: str,
+        http_status: int,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "request_id": request_id,
+            "session_id": request.session_id,
+            "role": request.role,
+            "tool_name": request.tool_name,
+            "policy_version": policy_version,
+            "http_status": http_status,
+            "decision": "ALLOW",
+            "idempotency_hit": False,
+            "result": result,
+        }
+
+    def _log_idempotent_replay(
+        self,
+        audit: AuditLogger,
+        *,
+        request_id: str,
+        request: ToolInvokeRequest,
+        policy_version: str,
+        replay_payload: dict[str, Any],
+    ) -> None:
+        audit.log_event(
+            request_id=request_id,
+            session_id=request.session_id,
+            role=request.role,
+            tool_name=request.tool_name,
+            policy_version=policy_version,
+            http_status=200,
+            decision="IDEMPOTENT_REPLAY",
+            reason="IDEMPOTENCY_HIT",
+            idempotency_hit=True,
+            details={
+                "idempotency_hit": True,
+                "idempotency_key": request.idempotency_key,
+                "arguments": request.arguments,
+                "result": replay_payload.get("result"),
+            },
+        )
 
     def _step1_and_2_check_and_deduct_budget(
         self,
@@ -200,21 +258,49 @@ class GatewayService:
             )
         return None
 
+    def _check_idempotency_in_conn(
+        self,
+        conn: sqlite3.Connection,
+        request: ToolInvokeRequest,
+        *,
+        params_hash: str,
+        request_id: str,
+    ) -> dict[str, Any] | None:
+        row = get_idempotency_record(conn, request.session_id, request.idempotency_key)
+        if row is None:
+            return None
+        if str(row["tool_name"]) != request.tool_name or str(row["params_hash"]) != params_hash:
+            raise IdempotencyConflictError(request.session_id, request.idempotency_key)
+        return build_replay_response(str(row["response_json"]), request_id=request_id)
+
     def _step4_check_idempotency(
         self,
         request: ToolInvokeRequest,
+        *,
+        params_hash: str,
+        request_id: str,
     ) -> dict[str, Any] | None:
-        """Step 4 hook: idempotency replay/conflict check (implemented in T-04)."""
-        _ = request
-        return None
+        """Step 4: detect same-param replay (200) or different-param conflict (409)."""
+        conn = get_connection(self.config.db_path)
+        try:
+            return self._check_idempotency_in_conn(
+                conn,
+                request,
+                params_hash=params_hash,
+                request_id=request_id,
+            )
+        finally:
+            conn.close()
 
     def _step5_execute_tool(
         self,
         policy: GatewayPolicy,
         request: ToolInvokeRequest,
         validated_doc: tuple[Path, str] | None,
+        *,
+        conn: sqlite3.Connection,
     ) -> dict[str, Any]:
-        """Step 5: dispatch validated tool execution."""
+        """Step 5: dispatch validated tool execution inside caller's SQLite transaction."""
         if request.tool_name == "read_doc":
             assert validated_doc is not None
             resolved_path, display_path = validated_doc
@@ -222,20 +308,22 @@ class GatewayService:
                 resolved_path,
                 display_path=display_path,
                 policy=policy.read_doc,
-                tool_exec_count=self.tool_exec_count,
+                tool_exec_count=None,
             )
         if request.tool_name == "create_ticket":
             return execute_create_ticket(
                 self.config.db_path,
                 session_id=request.session_id,
                 arguments=request.arguments,
-                tool_exec_count=self.tool_exec_count,
+                tool_exec_count=None,
+                conn=conn,
             )
         if request.tool_name == "query_tickets":
             return execute_query_tickets(
                 self.config.db_path,
                 arguments=request.arguments,
-                tool_exec_count=self.tool_exec_count,
+                tool_exec_count=None,
+                conn=conn,
             )
         raise ToolNotImplementedError(request.tool_name)
 
@@ -318,14 +406,97 @@ class GatewayService:
                 detail=exc.reason,
             )
 
-        # Step 4: idempotency check hook (T-04).
-        idem_replay = self._step4_check_idempotency(request)
+        # Step 4: idempotency check (runs strictly after step 3 and before step 5).
+        params_hash = compute_params_hash(request.tool_name, request.arguments)
+        try:
+            idem_replay = self._step4_check_idempotency(
+                request,
+                params_hash=params_hash,
+                request_id=request_id,
+            )
+        except IdempotencyConflictError as exc:
+            return self._error_response(
+                audit,
+                request_id=request_id,
+                request=request,
+                policy_version=policy.policy_version,
+                http_status=409,
+                error_code=exc.error_code,
+                detail=exc.reason,
+            )
+
         if idem_replay is not None:
+            self._log_idempotent_replay(
+                audit,
+                request_id=request_id,
+                request=request,
+                policy_version=policy.policy_version,
+                replay_payload=idem_replay,
+            )
             return 200, idem_replay
 
-        # Step 5: tool execution.
+        # Step 5: execute tool and atomically persist idempotency record on success.
         try:
-            result = self._step5_execute_tool(policy, request, validated_doc)
+            replay_hit_payload: dict[str, Any] | None = None
+            response_body: dict[str, Any] | None = None
+            result: dict[str, Any] | None = None
+            with transaction(self.config.db_path) as conn:
+                # Re-check under BEGIN IMMEDIATE write lock across ALL tools to prevent concurrency races.
+                replay_hit_payload = self._check_idempotency_in_conn(
+                    conn,
+                    request,
+                    params_hash=params_hash,
+                    request_id=request_id,
+                )
+                if replay_hit_payload is None:
+                    result = self._step5_execute_tool(
+                        policy,
+                        request,
+                        validated_doc,
+                        conn=conn,
+                    )
+                    response_body = self._build_success_response(
+                        request_id=request_id,
+                        request=request,
+                        policy_version=policy.policy_version,
+                        http_status=200,
+                        result=result,
+                    )
+                    save_idempotency_record(
+                        conn,
+                        session_id=request.session_id,
+                        idempotency_key=request.idempotency_key,
+                        tool_name=request.tool_name,
+                        params_hash=params_hash,
+                        http_status=200,
+                        response_payload=response_body,
+                    )
+
+            if replay_hit_payload is not None:
+                self._log_idempotent_replay(
+                    audit,
+                    request_id=request_id,
+                    request=request,
+                    policy_version=policy.policy_version,
+                    replay_payload=replay_hit_payload,
+                )
+                return 200, replay_hit_payload
+
+            assert response_body is not None and result is not None
+            with self._exec_count_lock:
+                self.tool_exec_count[request.tool_name] = (
+                    self.tool_exec_count.get(request.tool_name, 0) + 1
+                )
+        except IdempotencyConflictError as exc:
+            return self._error_response(
+                audit,
+                request_id=request_id,
+                request=request,
+                policy_version=policy.policy_version,
+                http_status=409,
+                error_code=exc.error_code,
+                detail=exc.reason,
+            )
         except InvalidToolArgumentsError as exc:
             return self._error_response(
                 audit,
@@ -377,14 +548,4 @@ class GatewayService:
             reason="OK",
             details=audit_details,
         )
-        return 200, {
-            "request_id": request_id,
-            "session_id": request.session_id,
-            "role": request.role,
-            "tool_name": request.tool_name,
-            "policy_version": policy.policy_version,
-            "http_status": 200,
-            "decision": "ALLOW",
-            "idempotency_hit": False,
-            "result": result,
-        }
+        return 200, response_body

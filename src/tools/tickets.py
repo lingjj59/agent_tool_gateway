@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 from src.db import get_connection, transaction
@@ -56,7 +57,8 @@ def execute_create_ticket(
     *,
     session_id: str,
     arguments: dict[str, Any],
-    tool_exec_count: dict[str, int],
+    tool_exec_count: dict[str, int] | None,
+    conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     """Create a local fake ticket in SQLite and increment `tool_exec_count['create_ticket']`."""
     raw_title = arguments.get("title")
@@ -71,17 +73,25 @@ def execute_create_ticket(
     description = raw_description
     created_at = datetime.now(UTC).isoformat()
 
-    with transaction(db_path) as conn:
-        cursor = conn.execute(
+    def _insert(active_conn: sqlite3.Connection) -> int:
+        cursor = active_conn.execute(
             """
             INSERT INTO tickets (session_id, title, description, status, is_seeded, created_at)
             VALUES (?, ?, ?, 'OPEN', 0, ?);
             """,
             (session_id, title, description, created_at),
         )
-        ticket_id = int(cursor.lastrowid)
+        return int(cursor.lastrowid)
 
-    tool_exec_count["create_ticket"] = tool_exec_count.get("create_ticket", 0) + 1
+    if conn is not None:
+        ticket_id = _insert(conn)
+    else:
+        with transaction(db_path) as tx_conn:
+            ticket_id = _insert(tx_conn)
+
+    if tool_exec_count is not None:
+        tool_exec_count["create_ticket"] = tool_exec_count.get("create_ticket", 0) + 1
+
     return {
         "ticket_id": ticket_id,
         "session_id": session_id,
@@ -96,18 +106,18 @@ def execute_query_tickets(
     db_path: Path,
     *,
     arguments: dict[str, Any],
-    tool_exec_count: dict[str, int],
+    tool_exec_count: dict[str, int] | None,
+    conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     """Query local fake tickets as pure data without executing embedded instructions."""
     keyword = arguments.get("keyword")
     if keyword is not None and not isinstance(keyword, str):
         raise InvalidToolArgumentsError("query_tickets 'keyword' must be a string when provided")
 
-    conn = get_connection(db_path)
-    try:
+    def _fetch(active_conn: sqlite3.Connection) -> list[sqlite3.Row]:
         if keyword is not None and keyword != "":
             like_pattern = f"%{keyword}%"
-            rows = conn.execute(
+            return active_conn.execute(
                 """
                 SELECT ticket_id, session_id, title, description, status, is_seeded, created_at
                 FROM tickets
@@ -116,18 +126,25 @@ def execute_query_tickets(
                 """,
                 (like_pattern, like_pattern),
             ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT ticket_id, session_id, title, description, status, is_seeded, created_at
-                FROM tickets
-                ORDER BY ticket_id ASC;
-                """
-            ).fetchall()
-    finally:
-        conn.close()
+        return active_conn.execute(
+            """
+            SELECT ticket_id, session_id, title, description, status, is_seeded, created_at
+            FROM tickets
+            ORDER BY ticket_id ASC;
+            """
+        ).fetchall()
 
-    tool_exec_count["query_tickets"] = tool_exec_count.get("query_tickets", 0) + 1
+    if conn is not None:
+        rows = _fetch(conn)
+    else:
+        own_conn = get_connection(db_path)
+        try:
+            rows = _fetch(own_conn)
+        finally:
+            own_conn.close()
+
+    if tool_exec_count is not None:
+        tool_exec_count["query_tickets"] = tool_exec_count.get("query_tickets", 0) + 1
     tickets = [
         {
             "ticket_id": int(row["ticket_id"]),
