@@ -293,18 +293,18 @@ def test_error_responses_not_cached_in_idempotency_records(tmp_path: Path) -> No
     )
     assert r404.status_code == 404
 
-    # 501 send_email placeholder in T-04
-    r501 = client.post(
+    # 400 invalid send_email arguments (replaced T-04 501 placeholder after T-05 landed)
+    r400_email = client.post(
         "/v1/tools/invoke",
         json={
             "session_id": "sess-err-2",
             "role": "ops_agent",
             "tool_name": "send_email",
-            "arguments": {"recipient": "a@example.com", "subject": "s", "body": "b"},
-            "idempotency_key": "k-err-501",
+            "arguments": {"recipient": "", "subject": "s", "body": "b"},
+            "idempotency_key": "k-err-400-email",
         },
     )
-    assert r501.status_code == 501
+    assert r400_email.status_code == 400
 
     # 429 budget exceeded
     for i in range(4):

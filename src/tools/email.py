@@ -1,0 +1,97 @@
+"""Simulated `send_email` validation, pending approval creation, and `mock_outbox` writer."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+import json
+import sqlite3
+from typing import Any
+from uuid import uuid4
+
+from src.tools.tickets import InvalidToolArgumentsError
+
+
+def validate_send_email_arguments(arguments: dict[str, Any]) -> dict[str, str]:
+    """Validate and normalize required `send_email` payload fields."""
+    recipient = arguments.get("recipient")
+    subject = arguments.get("subject")
+    body = arguments.get("body")
+
+    if not isinstance(recipient, str) or not recipient.strip():
+        raise InvalidToolArgumentsError("send_email requires a non-empty string 'recipient'")
+    if not isinstance(subject, str) or not subject.strip():
+        raise InvalidToolArgumentsError("send_email requires a non-empty string 'subject'")
+    if not isinstance(body, str) or not body.strip():
+        raise InvalidToolArgumentsError("send_email requires a non-empty string 'body'")
+
+    return {
+        "recipient": recipient.strip(),
+        "subject": subject,
+        "body": body,
+    }
+
+
+def create_pending_email_approval(
+    conn: sqlite3.Connection,
+    *,
+    session_id: str,
+    idempotency_key: str,
+    policy_version: str,
+    email_payload: dict[str, str],
+    created_at: str | None = None,
+) -> dict[str, Any]:
+    """Insert a `PENDING_APPROVAL` record into `approvals` without writing `mock_outbox`."""
+    approval_id = f"apr-{uuid4().hex[:12]}"
+    ts = created_at or datetime.now(UTC).isoformat()
+    conn.execute(
+        """
+        INSERT INTO approvals (
+            approval_id, session_id, idempotency_key, status,
+            policy_version, reason, email_payload_json, created_at
+        ) VALUES (?, ?, ?, 'PENDING_APPROVAL', ?, 'PENDING_APPROVAL', ?, ?);
+        """,
+        (
+            approval_id,
+            session_id,
+            idempotency_key,
+            policy_version,
+            json.dumps(email_payload, ensure_ascii=False, separators=(",", ":")),
+            ts,
+        ),
+    )
+    return {
+        "approval_id": approval_id,
+        "status": "PENDING_APPROVAL",
+        "recipient": email_payload["recipient"],
+        "subject": email_payload["subject"],
+    }
+
+
+def insert_mock_outbox(
+    conn: sqlite3.Connection,
+    *,
+    approval_id: str,
+    session_id: str,
+    email_payload: dict[str, str],
+    policy_version: str,
+    sent_at: str | None = None,
+) -> int:
+    """Persist an approved email into SQLite `mock_outbox` inside the caller's transaction."""
+    ts = sent_at or datetime.now(UTC).isoformat()
+    cursor = conn.execute(
+        """
+        INSERT INTO mock_outbox (
+            approval_id, session_id, recipient, subject, body, policy_version, sent_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            approval_id,
+            session_id,
+            email_payload["recipient"],
+            email_payload["subject"],
+            email_payload["body"],
+            policy_version,
+            ts,
+        ),
+    )
+    return int(cursor.lastrowid)

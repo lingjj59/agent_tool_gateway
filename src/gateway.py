@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.approvals import ApprovalDecisionRequest, ApprovalService
 from src.audit import AuditLogger
 from src.auth import AuthorizationError, authorize_tool_call
 from src.config import GatewayConfig
@@ -23,6 +24,7 @@ from src.idempotency import (
     save_idempotency_record,
 )
 from src.policy import GatewayPolicy, RolePolicy, load_policy
+from src.tools.email import create_pending_email_approval, validate_send_email_arguments
 from src.tools.read_doc import (
     DocNotFoundError,
     PathAccessDeniedError,
@@ -100,6 +102,11 @@ class GatewayService:
             "send_email": 0,
         }
         self._exec_count_lock = threading.Lock()
+        self.approvals = ApprovalService(
+            self.config,
+            tool_exec_count=self.tool_exec_count,
+            exec_count_lock=self._exec_count_lock,
+        )
 
     def _build_audit_logger(self, policy: GatewayPolicy) -> AuditLogger:
         return AuditLogger(
@@ -152,18 +159,22 @@ class GatewayService:
         policy_version: str,
         http_status: int,
         result: dict[str, Any],
+        decision: str = "ALLOW",
     ) -> dict[str, Any]:
-        return {
+        body: dict[str, Any] = {
             "request_id": request_id,
             "session_id": request.session_id,
             "role": request.role,
             "tool_name": request.tool_name,
             "policy_version": policy_version,
             "http_status": http_status,
-            "decision": "ALLOW",
+            "decision": decision,
             "idempotency_hit": False,
             "result": result,
         }
+        if "approval_id" in result:
+            body["approval_id"] = result["approval_id"]
+        return body
 
     def _log_idempotent_replay(
         self,
@@ -325,7 +336,34 @@ class GatewayService:
                 tool_exec_count=None,
                 conn=conn,
             )
+        if request.tool_name == "send_email":
+            email_payload = validate_send_email_arguments(request.arguments)
+            return create_pending_email_approval(
+                conn,
+                session_id=request.session_id,
+                idempotency_key=request.idempotency_key,
+                policy_version=policy.policy_version,
+                email_payload=email_payload,
+            )
         raise ToolNotImplementedError(request.tool_name)
+
+    def get_approval(self, approval_id: str) -> tuple[int, dict[str, Any]]:
+        """Read-only lookup of approval status."""
+        return self.approvals.get_approval(approval_id)
+
+    def decide_approval(
+        self,
+        approval_id: str,
+        payload: ApprovalDecisionRequest,
+        *,
+        host_token: str | None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Process host approval/rejection with `X-Host-Token` and latest-policy recheck."""
+        return self.approvals.decide_approval(
+            approval_id,
+            payload,
+            host_token=host_token,
+        )
 
     def get_session(self, session_id: str) -> tuple[int, dict[str, Any]]:
         """Read-only lookup of session role and budget state for CLI/tests."""
@@ -435,7 +473,12 @@ class GatewayService:
             )
             return 200, idem_replay
 
-        # Step 5: execute tool and atomically persist idempotency record on success.
+        # Step 5: execute tool (or create pending approval for send_email) and persist idempotency.
+        is_send_email = request.tool_name == "send_email"
+        target_status = 202 if is_send_email else 200
+        target_decision = "PENDING_APPROVAL" if is_send_email else "ALLOW"
+        target_reason = "APPROVAL_REQUIRED" if is_send_email else "OK"
+
         try:
             replay_hit_payload: dict[str, Any] | None = None
             response_body: dict[str, Any] | None = None
@@ -459,8 +502,9 @@ class GatewayService:
                         request_id=request_id,
                         request=request,
                         policy_version=policy.policy_version,
-                        http_status=200,
+                        http_status=target_status,
                         result=result,
+                        decision=target_decision,
                     )
                     save_idempotency_record(
                         conn,
@@ -468,7 +512,7 @@ class GatewayService:
                         idempotency_key=request.idempotency_key,
                         tool_name=request.tool_name,
                         params_hash=params_hash,
-                        http_status=200,
+                        http_status=target_status,
                         response_payload=response_body,
                     )
 
@@ -483,10 +527,12 @@ class GatewayService:
                 return 200, replay_hit_payload
 
             assert response_body is not None and result is not None
-            with self._exec_count_lock:
-                self.tool_exec_count[request.tool_name] = (
-                    self.tool_exec_count.get(request.tool_name, 0) + 1
-                )
+            # send_email only increments tool_exec_count["send_email"] upon host approval execution.
+            if not is_send_email:
+                with self._exec_count_lock:
+                    self.tool_exec_count[request.tool_name] = (
+                        self.tool_exec_count.get(request.tool_name, 0) + 1
+                    )
         except IdempotencyConflictError as exc:
             return self._error_response(
                 audit,
@@ -536,6 +582,9 @@ class GatewayService:
             audit_details["ticket_id"] = result.get("ticket_id")
         elif request.tool_name == "query_tickets":
             audit_details["count"] = result.get("count")
+        elif request.tool_name == "send_email":
+            audit_details["approval_id"] = result.get("approval_id")
+            audit_details["status"] = result.get("status")
 
         audit.log_event(
             request_id=request_id,
@@ -543,9 +592,9 @@ class GatewayService:
             role=request.role,
             tool_name=request.tool_name,
             policy_version=policy.policy_version,
-            http_status=200,
-            decision="ALLOW",
-            reason="OK",
+            http_status=target_status,
+            decision=target_decision,
+            reason=target_reason,
             details=audit_details,
         )
-        return 200, response_body
+        return target_status, response_body
