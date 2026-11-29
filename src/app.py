@@ -1,0 +1,24 @@
+"""FastAPI application factory and HTTP routes for agent-tool-gateway."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from src.config import GatewayConfig
+from src.gateway import GatewayService, ToolInvokeRequest
+
+
+def create_app(config: GatewayConfig | None = None) -> FastAPI:
+    """Build a FastAPI gateway instance bound to the given configuration."""
+    app = FastAPI(title="agent-tool-gateway", version="0.1.0")
+    gateway = GatewayService(config=config)
+    app.state.gateway = gateway
+
+    @app.post("/v1/tools/invoke")
+    def invoke_tool_endpoint(payload: ToolInvokeRequest, request: Request) -> JSONResponse:
+        service: GatewayService = request.app.state.gateway
+        status_code, body = service.invoke_tool(payload)
+        return JSONResponse(status_code=status_code, content=body)
+
+    return app
