@@ -8,12 +8,22 @@ from src.tools.read_doc import (
     resolve_sandbox_dirs,
     validate_read_doc_path,
 )
+from src.tools.tickets import (
+    InvalidToolArgumentsError,
+    execute_create_ticket,
+    execute_query_tickets,
+    seed_tickets,
+)
 
 __all__ = [
     "DocNotFoundError",
+    "InvalidToolArgumentsError",
     "PathAccessDeniedError",
+    "execute_create_ticket",
+    "execute_query_tickets",
     "execute_read_doc",
     "redact_content",
     "resolve_sandbox_dirs",
+    "seed_tickets",
     "validate_read_doc_path",
 ]
