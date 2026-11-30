@@ -28,5 +28,5 @@
 | :--- | :--- | :--- |
 | **当前可跑** | `git status -u` | 查看工作区变更与未提交文件 |
 | **当前可跑** | `python3 -c 'import pathlib, re; t="\n".join(pathlib.Path(p).read_text("utf-8") for p in ["TASK_CHARTER.md","brief/project-brief.md","design/specification.md","design/acceptance-matrix.md","design/architecture.md","design/plan-and-harness.md","AGENTS.md"]); assert len(set(re.findall(r"\bGW-[A-Z]+-\d+\b",t)))==8 and len(set(re.findall(r"\bT-0\d+\b",t)))==6; print("DOCS_OK")'` | 只读校验 8 个 `GW-*` 与 `T-01`—`T-06` 文档无断链 |
-| **`Pending (待 T-0x 落地)`** | `pytest -q eval/test_t01_infra.py` … `pytest -q eval/test_t06_cli_and_e2e.py` | 对应 `T-01`—`T-06` 纵向切片验收 |
-| **`Pending (待 T-06 落地)`** | `pytest -q eval/` / `uvicorn ...` / `python -m src.cli replay\|reset` | 全量回归、本地启动与 CLI 回放/重置 |
+| **当前可跑（`v0.1`）** | `.venv/bin/pytest -v eval/test_t01_infra.py` … `eval/test_t06_cli_and_e2e.py` | 对应 `T-01`—`T-06` 纵向切片验收 |
+| **当前可跑（`v0.1`）** | `.venv/bin/pytest -v eval/` / `.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` / `.venv/bin/python -m src.cli replay\|inspect\|reset` | 全量回归、本地启动与 CLI 回放/检查/重置 |

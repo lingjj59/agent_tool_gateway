@@ -1,0 +1,26 @@
+{
+  "run_id": "v0.1-20261130T110150Z",
+  "baseline_target": "v0.1",
+  "git_head_before_commit": "05fb2f02f8f9576b133d69ab4bc43ad4e9c4dfe6",
+  "recorded_at_utc": "2026-11-30T11:01:50.893734+00:00",
+  "python_version": "3.13.16",
+  "pytest_command": ".venv/bin/pytest -v eval/",
+  "pytest_summary": "39 passed",
+  "artifacts": [
+    {
+      "file": "pytest-v0.1.txt",
+      "bytes": 6174,
+      "sha256": "0efd3df23dde2816884343de2dbe77908d1391557a5d2c84581f4cd8322e57e5"
+    },
+    {
+      "file": "audit.jsonl",
+      "bytes": 5846,
+      "sha256": "f4bca51533ba4beee0b37bd52492087e0f07b6f06cbfd14be5236d9094874082"
+    },
+    {
+      "file": "sqlite-snapshot.json",
+      "bytes": 9766,
+      "sha256": "aba445c6a2d8741173adda5d59a42eab4798cd4897a49e8e2d3065b2659cbd3a"
+    }
+  ]
+}

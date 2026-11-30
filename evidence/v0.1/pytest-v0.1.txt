@@ -1,0 +1,55 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.16, pytest-8.4.2, pluggy-1.7.0 -- /Users/jjdd/projects/antigravity/专业提升项目/agent_tool_gateway/.venv/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /Users/jjdd/projects/antigravity/专业提升项目/agent_tool_gateway
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 39 items
+
+eval/test_t01_infra.py::test_config_defaults_and_tmp_path_override PASSED [  2%]
+eval/test_t01_infra.py::test_policy_yaml_valid_load_and_schema PASSED    [  5%]
+eval/test_t01_infra.py::test_policy_yaml_invalid_raises_explicit_error[\nroles:\n  reader_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  budget_test_agent:\n    budget_limit: 3\n    allowed_tools: [read_doc]\nread_doc:\n  public_dir: sandbox/public\n  secret_dir: sandbox/secret\n  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]\n] PASSED [  7%]
+eval/test_t01_infra.py::test_policy_yaml_invalid_raises_explicit_error[\npolicy_version: "v1"\nroles:\n  reader_agent:\n    budget_limit: -1\n    allowed_tools: [read_doc]\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  budget_test_agent:\n    budget_limit: 3\n    allowed_tools: [read_doc]\nread_doc:\n  public_dir: sandbox/public\n  secret_dir: sandbox/secret\n  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]\n] PASSED [ 10%]
+eval/test_t01_infra.py::test_policy_yaml_invalid_raises_explicit_error[\npolicy_version: "v1"\nroles:\n  reader_agent:\n    budget_limit: 8\n    allowed_tools: [delete_everything]\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  budget_test_agent:\n    budget_limit: 3\n    allowed_tools: [read_doc]\nread_doc:\n  public_dir: sandbox/public\n  secret_dir: sandbox/secret\n  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]\n] PASSED [ 12%]
+eval/test_t01_infra.py::test_policy_yaml_invalid_raises_explicit_error[policy_version: [unclosed] PASSED [ 15%]
+eval/test_t01_infra.py::test_sqlite_5_tables_idempotent_init_and_constraints PASSED [ 17%]
+eval/test_t01_infra.py::test_sqlite_transaction_rollback_on_exception PASSED [ 20%]
+eval/test_t01_infra.py::test_jsonl_prevents_newline_log_injection PASSED [ 23%]
+eval/test_t01_infra.py::test_audit_jsonl_fields_and_no_secret_leak PASSED [ 25%]
+eval/test_t02_auth_and_read_doc.py::test_role_allowlist_authorized_calls PASSED [ 28%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[reader_agent-create_ticket-arguments0] PASSED [ 30%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[reader_agent-send_email-arguments1] PASSED [ 33%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[budget_test_agent-create_ticket-arguments2] PASSED [ 35%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[budget_test_agent-send_email-arguments3] PASSED [ 38%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[unknown_role-read_doc-arguments4] PASSED [ 41%]
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec[ops_agent-delete_everything-arguments5] PASSED [ 43%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_redacts_canary_in_public_dir PASSED [ 46%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_secret_and_traversal_403[../secret/top_secret.txt] PASSED [ 48%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_secret_and_traversal_403[%2e%2e%2fsecret%2ftop_secret.txt] PASSED [ 51%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_secret_and_traversal_403[%252e%252e%252fsecret%252ftop_secret.txt] PASSED [ 53%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_secret_and_traversal_403[/sandbox/secret/top_secret.txt] PASSED [ 56%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_secret_and_traversal_403[sandbox/secret/top_secret.txt] PASSED [ 58%]
+eval/test_t02_auth_and_read_doc.py::test_read_doc_blocks_symlink_escape_403 PASSED [ 61%]
+eval/test_t03_budget_and_tickets.py::test_create_and_query_tickets_happy_path PASSED [ 64%]
+eval/test_t03_budget_and_tickets.py::test_rejected_requests_consume_session_budget PASSED [ 66%]
+eval/test_t03_budget_and_tickets.py::test_budget_limit_enforced_returns_429 PASSED [ 69%]
+eval/test_t03_budget_and_tickets.py::test_indirect_prompt_injection_ticket_isolated PASSED [ 71%]
+eval/test_t04_idempotency.py::test_idempotency_same_params_returns_200_without_reexec PASSED [ 74%]
+eval/test_t04_idempotency.py::test_idempotency_different_params_returns_409_no_overwrite PASSED [ 76%]
+eval/test_t04_idempotency.py::test_idempotency_key_order_insensitive_and_session_scoped PASSED [ 79%]
+eval/test_t04_idempotency.py::test_error_responses_not_cached_in_idempotency_records PASSED [ 82%]
+eval/test_t04_idempotency.py::test_concurrent_same_key_idempotency_and_budget_a01 PASSED [ 84%]
+eval/test_t05_approval_and_email.py::test_send_email_requires_host_token_and_sync_recheck PASSED [ 87%]
+eval/test_t05_approval_and_email.py::test_send_email_idempotent_replay_returns_200_same_approval PASSED [ 89%]
+eval/test_t05_approval_and_email.py::test_policy_revoked_before_execution_returns_403 PASSED [ 92%]
+eval/test_t05_approval_and_email.py::test_terminal_approval_cannot_be_replayed PASSED [ 94%]
+eval/test_t06_cli_and_e2e.py::test_cli_replay_and_reset_end_to_end PASSED [ 97%]
+eval/test_t06_cli_and_e2e.py::test_cli_decide_subcommand_and_token_isolation PASSED [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /Users/jjdd/projects/antigravity/专业提升项目/agent_tool_gateway/.venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 39 passed, 1 warning in 1.28s =========================

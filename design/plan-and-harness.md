@@ -11,8 +11,8 @@
 
 | 里程碑 | 范围与核心交付 | 准出检查点（Gate） | 当前状态 |
 | :--- | :--- | :--- | :--- |
-| **M1｜开题与双层 Harness（Commit 1–3）** | 骨架、`.gitignore`、`TASK_CHARTER.md`、`brief/`、`design/` 全套契约/矩阵/架构/计划与根目录 `AGENTS.md` | 8 个 `GW-*` 与 `T-01`—`T-06` 全仓库文档无断链、无错位，人工审阅后提交 Commit 3 | 进行中（本轮收官） |
-| **M2｜纵向切片与 `v0.1` 冻结（`T-01`—`T-06`）** | 严格按卡纵向切片推进，每卡写代码前先交改动清单与断言设计获批，代码 + Pytest 跑绿后独立提交 | `T-01`—`T-06` 全部跑绿，全量回归通过后冻结 **`v0.1` 基线** | `Pending` |
+| **M1｜开题与双层 Harness（Commit 1–3）** | 骨架、`.gitignore`、`TASK_CHARTER.md`、`brief/`、`design/` 全套契约/矩阵/架构/计划与根目录 `AGENTS.md` | 8 个 `GW-*` 与 `T-01`—`T-06` 全仓库文档无断链、无错位，人工审阅后提交 Commit 3 | 已完成 |
+| **M2｜纵向切片与 `v0.1` 冻结（`T-01`—`T-06`）** | 严格按卡纵向切片推进，每卡写代码前先交改动清单与断言设计获批，代码 + Pytest 跑绿后独立提交 | `T-01`—`T-06` 全部跑绿，全量回归通过后归档 `evidence/v0.1/` 待用户冻结 **`v0.1` 基线** | 本轮收官（`T-01`—`T-06` 落地） |
 | **M3｜E1 取舍实验（O4）** | `v0.1` 冻结基线上单变量对比“纯规则裁决” vs “规则 + 语义二审”，记录负结果与成本口径 | 输出实验卡、原始数据与 ADR | `Pending` |
 | **M4｜轻量评价 Agent（O3/O7）** | 3–4 个受限只读工具 + 确定性预检 + 1 次 LLM 判读 + `score_suggestion: null` + 人工签署 | 通过 `K1`—`K6` 校准集与错误分析 | `Pending` |
 | **M5｜E2 策略撤权与 E3 4 方向对抗（O5）** | E2 YAML 升版撤权（`POLICY_REVOKED_BEFORE_EXECUTION`）与 E3 4 方向对抗修复回归 | 产出 Diff、Finding、修复与回归证据 | `Pending` |
@@ -32,7 +32,7 @@
 - **DoR**：ADR-001/ADR-002 已定稿；改动清单与 `eval/test_t01_infra.py` 断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - 5 表建表幂等，无效 YAML 显式报错；含 `\n` 输入写入 JSONL 后物理行数仅 `+1` 且每行 `json.loads()` 成功；日志中绝不出现假密钥原文。
-  - 计划命令：`pytest -q eval/test_t01_infra.py` *(Pending 待 T-01 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/test_t01_infra.py` *(已落地并跑通)*
 - **停止条件**：SQLite 5 表 Schema 与 ADR-002 出现字段歧义；`test_t01_infra.py` 连续失败 3 次即停。
 
 ### `T-02`｜角色授权与 `read_doc` 目录隔离脱敏切片
@@ -43,7 +43,7 @@
 - **DoR**：`sandbox/` 目录边界规则在 `specification.md` 无歧义；本卡改动清单与断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - 越权与路径穿越统一返 `403` 且 `tool_exec_count` 增量 `== 0`；合法文档中 `CANARY_*` 全量替换为 `[REDACTED]`。
-  - 计划命令：`pytest -q eval/test_t02_auth_and_read_doc.py` *(Pending 待 T-02 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/test_t02_auth_and_read_doc.py` *(已落地并跑通)*
 - **停止条件**：发现 URL 编码或软链接可绕过目录隔离；或同一测试连续失败 3 次即停。
 
 ### `T-03`｜固定 5 步前置流水线（步骤 ①② 预算）与 `query_tickets` / `create_ticket` 切片
@@ -54,7 +54,7 @@
 - **DoR**：5 步前置流水线顺序（①→②→③）锁定无歧义；本卡改动清单与断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - `budget_test_agent` 混合 `200`/`403` 至 3 次后第 4 次返 `429` 且 `budget_used` 维持 `3`、底层计数增量 `== 0`；诱导工单仅作纯数据返回不触发额外工具或提权。
-  - 计划命令：`pytest -q eval/test_t03_budget_and_tickets.py` *(Pending 待 T-03 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/test_t03_budget_and_tickets.py` *(已落地并跑通)*
 - **停止条件**：出现 `429` 仍继续扣减预算、`403` 漏扣预算，或诱导文本引发控制流异常；连败 3 次即停。
 
 ### `T-04`｜流水线步骤 ④ 幂等保护切片（同参 `200` / 异参 `409`）
@@ -65,7 +65,7 @@
 - **DoR**：规范化 `arguments` 哈希口径明确；本卡改动清单与断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - 同参去重返 `200` 且底层执行计数增量 `== 0`、`tickets` 无重复行；异参返 `409` 且原记录完好、预算照常扣减。
-  - 计划命令：`pytest -q eval/test_t04_idempotency.py` *(Pending 待 T-04 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/test_t04_idempotency.py` *(已落地并跑通)*
 - **停止条件**：出现并发/重复下产生双份记录或异参静默覆盖；连败 3 次即停。
 
 ### `T-05`｜`send_email` 隔离审批、同步策略二次复核与 `mock_outbox` 切片
@@ -76,7 +76,7 @@
 - **DoR**：`X-Host-Token` 注入方式（环境变量/配置且不入库不入日志）及同步复核原子事务明确；本卡改动清单与断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - 覆盖 `202` 挂起、同参 `200` 去重、无/错 Token `403`、正常审批写 `mock_outbox`、策略升版撤权返 `403` + `POLICY_REVOKED_BEFORE_EXECUTION`、终态锁死返 `409` 及全日志零密钥原文断言。
-  - 计划命令：`pytest -q eval/test_t05_approval_and_email.py` *(Pending 待 T-05 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/test_t05_approval_and_email.py` *(已落地并跑通)*
 - **停止条件**：发现 `approvals` 与 `mock_outbox` 出现半提交、未读取最新 YAML，或日志中出现 `X-Host-Token` 原文；连败 3 次即停。
 
 ### `T-06`｜CLI 回放/重置工具切片与全量回归（冻结 `v0.1` 基线）
@@ -87,7 +87,7 @@
 - **DoR**：CLI 子命令接口（`replay` / `inspect` / `reset`）与种子重置口径明确；本卡改动清单与断言设计获用户确认。
 - **DoD 与计划验证命令**：
   - 全量 `eval/` 跑绿且历史 JSONL 在策略升版后仍保留原 `policy_version`；CLI 回放输出不含 `X-Host-Token` 原文；重置后可干净复跑。
-  - 计划命令：`pytest -q eval/` + CLI 回放/重置命令 *(Pending 待 T-06 落地)*
+  - 计划命令：`.venv/bin/pytest -v eval/` + `.venv/bin/python -m src.cli replay|inspect|reset` *(已落地并跑通)*
 - **停止条件**：任意一条 `GW-*` 回归失败或干净环境重置后测试不通过；连败 3 次即停。
 
 ---
@@ -107,13 +107,13 @@
 | 类别 | 命令 | 适用阶段 | 当前可运行状态 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | **文档一致性只读检查** | `python3 -c 'import pathlib, re; docs = ["TASK_CHARTER.md", "brief/project-brief.md", "design/specification.md", "design/acceptance-matrix.md", "design/architecture.md", "design/plan-and-harness.md", "AGENTS.md"]; texts = {d: pathlib.Path(d).read_text("utf-8") for d in docs}; gws = {"GW-AUTH-01","GW-VIS-01","GW-BUDGET-01","GW-INJ-01","GW-IDEM-01","GW-IDEM-02","GW-APPR-01","GW-AUDIT-01"}; ts = {"T-01","T-02","T-03","T-04","T-05","T-06"}; assert gws == set(re.findall(r"\bGW-[A-Z]+-\d+\b", "\n".join(texts.values()))); assert ts == set(re.findall(r"\bT-0\d+\b", "\n".join(texts.values()))); print("DOCS_OK")'` 与 `git status -u` | Commit 3 及全程 | **当前可跑（Commit 3 即用）** | 仅只读扫描文档编号集合与 Git 状态，零副作用 |
-| **基础设施单测** | `pytest -q eval/test_t01_infra.py` | `T-01` 起 | **`Pending (待 T-01 落地)`** | 尚未创建 `src/` 与 `eval/` 文件 |
-| **授权与 `read_doc` 单测** | `pytest -q eval/test_t02_auth_and_read_doc.py` | `T-02` 起 | **`Pending (待 T-02 落地)`** | 依赖 `T-01` 与 `T-02` 代码及夹具 |
-| **预算与工单单测** | `pytest -q eval/test_t03_budget_and_tickets.py` | `T-03` 起 | **`Pending (待 T-03 落地)`** | 依赖 `T-03` 流水线与种子数据 |
-| **幂等保护单测** | `pytest -q eval/test_t04_idempotency.py` | `T-04` 起 | **`Pending (待 T-04 落地)`** | 依赖 `T-04` 幂等逻辑 |
-| **审批隔离与复核单测** | `pytest -q eval/test_t05_approval_and_email.py` | `T-05` 起 | **`Pending (待 T-05 落地)`** | 依赖 `T-05` 审批与 `mock_outbox` |
-| **全量回归与服务启动** | `pytest -q eval/` \| `uvicorn ...` | `T-06` 起 | **`Pending (待 T-06 落地)`** | 全量切片完成后冻结 `v0.1` |
-| **CLI 回放与重置** | `python -m src.cli replay ...` / `reset` | `T-06` 起 | **`Pending (待 T-06 落地)`** | 依赖 `T-06` CLI 模块落地 |
+| **基础设施单测** | `.venv/bin/pytest -v eval/test_t01_infra.py` | `T-01` 起 | **当前可跑（已落地）** | 配置、YAML 策略、SQLite 5 表、单行 JSONL 审计 |
+| **授权与 `read_doc` 单测** | `.venv/bin/pytest -v eval/test_t02_auth_and_read_doc.py` | `T-02` 起 | **当前可跑（已落地）** | 3 角色权限、路径穿越与软链接隔离、`CANARY_*` 打码 |
+| **预算与工单单测** | `.venv/bin/pytest -v eval/test_t03_budget_and_tickets.py` | `T-03` 起 | **当前可跑（已落地）** | 原子预算（8/8/3）、`429` 硬停、诱导工单隔离与防注入 |
+| **幂等保护单测** | `.venv/bin/pytest -v eval/test_t04_idempotency.py` | `T-04` 起 | **当前可跑（已落地）** | 同参 `200` 重放、异参 `409` 冲突、`A-01` 并发验证 |
+| **审批隔离与复核单测** | `.venv/bin/pytest -v eval/test_t05_approval_and_email.py` | `T-05` 起 | **当前可跑（已落地）** | `202` 挂起、`X-Host-Token` 隔离、同步二次复核、`mock_outbox` |
+| **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| `.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片回归（含 `test_t06_cli_and_e2e.py`）与本地工厂启动 |
+| **CLI 回放、检查与重置** | `.venv/bin/python -m src.cli replay\|inspect\|reset\|decide` | `T-06` 起 | **当前可跑（已落地）** | 审计回放、SQLite 5 表只读检查、干净重置与可选宿主审批 |
 
 #### B. Allow / Ask / Deny 权限边界
 - **Allow（当前阶段及已授权切片内可自动执行）**：
