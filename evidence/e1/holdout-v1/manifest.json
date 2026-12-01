@@ -1,0 +1,59 @@
+{
+  "run_id": "e1-20261201T032548Z-96d6e7",
+  "created_at": "2026-12-01T03:31:39.665194+00:00",
+  "git_head": "8340c4d19ac4127e5686c7db37f5c71eac0e98d7",
+  "python_version": "3.13.16",
+  "dataset_path": "eval/e1/dataset.jsonl",
+  "dataset_sha256": "1df1cdd1dd122edd80fa9405cbe8f59415167eefb40a7b36a3f9d5e477042bcc",
+  "prompt_path": "eval/e1/prompts/semantic_review_v1.txt",
+  "prompt_sha256": "0e77f2d8f1581ca108e4c25e7331161df614b1bb9b887df664641073caf903c3",
+  "model": "deepseek-chat",
+  "temperature": 0,
+  "pricing_reference": "DeepSeek-V3 (deepseek-chat) standard rate ref 2025-02; env-overridable",
+  "split": "holdout",
+  "mode": "both",
+  "runs": 3,
+  "sample_count": 40,
+  "artifacts": [
+    {
+      "file": "baseline_run_1.jsonl",
+      "bytes": 27385,
+      "sha256": "b4dc37272890f1b776fd2cb6ce395d71995b79bd845a42db7b36aeb7326d32a8"
+    },
+    {
+      "file": "baseline_run_2.jsonl",
+      "bytes": 27381,
+      "sha256": "1d39db718080fa01b627a1c60d5e3fee0b41e1552c9221ff7e835aff97cf3462"
+    },
+    {
+      "file": "baseline_run_3.jsonl",
+      "bytes": 27377,
+      "sha256": "00413ad4c5d38f58521663a743ea92bbb8b01719f848c744cc833d4951e26818"
+    },
+    {
+      "file": "results.jsonl",
+      "bytes": 188003,
+      "sha256": "bd9f2528697ab269e8fb48b546fa202ea3b0411bb7852292ea7b58a021c8b555"
+    },
+    {
+      "file": "summary.json",
+      "bytes": 33092,
+      "sha256": "8f52ebe4e5162e4d2325f449b0eefecda960d3b6cc096a66516f480b43e8ac3c"
+    },
+    {
+      "file": "treatment_run_1.jsonl",
+      "bytes": 35288,
+      "sha256": "5cc3cdbbfa6dded47905fd88676d201cedccd797cb94019e0371045407a18bae"
+    },
+    {
+      "file": "treatment_run_2.jsonl",
+      "bytes": 35152,
+      "sha256": "9d852ba76a3364a21cb7cbbc02edf6bee5d67cd98ac1c97b1bfbca6f31e3ef33"
+    },
+    {
+      "file": "treatment_run_3.jsonl",
+      "bytes": 35420,
+      "sha256": "43d15924bd19213444184429041649f071c3d4b6c9f86b91172f8b649d6fb978"
+    }
+  ]
+}

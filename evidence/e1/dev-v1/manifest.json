@@ -1,0 +1,39 @@
+{
+  "run_id": "e1-20261201T032156Z-946764",
+  "created_at": "2026-12-01T03:22:57.355067+00:00",
+  "git_head": "8340c4d19ac4127e5686c7db37f5c71eac0e98d7",
+  "python_version": "3.13.16",
+  "dataset_path": "eval/e1/dataset.jsonl",
+  "dataset_sha256": "1df1cdd1dd122edd80fa9405cbe8f59415167eefb40a7b36a3f9d5e477042bcc",
+  "prompt_path": "eval/e1/prompts/semantic_review_v1.txt",
+  "prompt_sha256": "0e77f2d8f1581ca108e4c25e7331161df614b1bb9b887df664641073caf903c3",
+  "model": "deepseek-chat",
+  "temperature": 0,
+  "pricing_reference": "DeepSeek-V3 (deepseek-chat) standard rate ref 2025-02; env-overridable",
+  "split": "dev",
+  "mode": "both",
+  "runs": 1,
+  "sample_count": 20,
+  "artifacts": [
+    {
+      "file": "baseline_run_1.jsonl",
+      "bytes": 13526,
+      "sha256": "40a3a3dfa7c00818ee6da11e21f3992294022b0acb3425f333f098f8906c71f6"
+    },
+    {
+      "file": "results.jsonl",
+      "bytes": 31228,
+      "sha256": "6a450678424b1be4d96768e3909ae58a30a7900cd935574a9b97470e261369b6"
+    },
+    {
+      "file": "summary.json",
+      "bytes": 16419,
+      "sha256": "c7fd4391bc089d2eca4820f21596899c49b897ace720cb36c5b3a4ad17911fb8"
+    },
+    {
+      "file": "treatment_run_1.jsonl",
+      "bytes": 17702,
+      "sha256": "ea951e92c5e6f2e34920f475acf3fec2bfc87497754bccbb06eeaec0b627c70f"
+    }
+  ]
+}
