@@ -147,3 +147,11 @@ stateDiagram-v2
   - **诚实代价**：SQLite 写锁为库级/WAL 级，不适合高并发分布式部署（本项目 Non-goal 已明确不做分布式多节点）；同时拆出第 5 张表 `mock_outbox` 后，批准执行写入时必须在同一 SQLite 事务内同时更新 `approvals.status = 'EXECUTED'` 与 `INSERT INTO mock_outbox`，避免出现半提交不一致。
 - **Rollback**：
   通过 CLI 重置命令或恢复预先备份的 SQLite `.db` 文件快照即可秒级回滚至初始/基线状态；若在 `T-03`/`T-04` 验证假设 `A-01` 时发现 SQLite 事务隔离不足，可在保持 5 表契约接口不变的前提下升级事务模式（如 `BEGIN IMMEDIATE` + WAL）或补充表级约束，无需推翻整个网关架构。
+
+---
+
+### ADR-003：主网关维持纯规则零外网基线，语义二审定位为可选异步风险标注层
+
+- **Status**：Proposed / Pending Human Sign-off（绑定 E1 证据 `e1-20261201T032548Z-96d6e7`）
+- **索引摘要**：经 E1 单变量实验实测，外部 LLM 语义二审在 `holdout` 3 轮上可消除合法角色内间接诱导漏报（Recall `0.000 → 1.000`、`FPR 0.000`、`~$0.000166/次`），但同步引入约 `1,329×` 延迟（`2.19 ms → 2,915.49 ms`）、打破零外网确定性并暴露 Fail-closed 可用性雪崩风险。因此决定维持 `v0.1` 主网关纯规则零外网基线不变，不将语义二审作为同步硬拦截器合入 `src/`，仅定位为未来显式开关开启（opt-in）的可选异步风险标注层（优先服务于 `send_email` 待审队列辅助人工审批，绝不取代 `X-Host-Token` 与最新 YAML 同步复核）。
+- **完整正文**：详见 [adr-003-semantic-review.md](../review/adr-003-semantic-review.md) 与实验卡 [e1-experiment-card.md](../review/e1-experiment-card.md)。
