@@ -1,0 +1,281 @@
+{
+  "run_id": "ev-20261201T062934Z-4e4fa3",
+  "created_at": "2026-12-01T06:29:34.090751+00:00",
+  "target_version": "v0.1",
+  "contract_version": "2026-12-01-v1",
+  "validation_status": "PASSED_VALIDATION",
+  "validation_errors": [],
+  "invalid_evidence_refs": [],
+  "llm_call_count": 1,
+  "precheck_summary": {
+    "total_manifests": 3,
+    "total_evidence_items": 15,
+    "valid_same_version_count": 15,
+    "wrong_version_count": 0,
+    "hash_mismatch_count": 0,
+    "valid_evidence_ids": [
+      "e1/dev-v1/baseline_run_1.jsonl",
+      "e1/dev-v1/results.jsonl",
+      "e1/dev-v1/summary.json",
+      "e1/dev-v1/treatment_run_1.jsonl",
+      "e1/holdout-v1/baseline_run_1.jsonl",
+      "e1/holdout-v1/baseline_run_2.jsonl",
+      "e1/holdout-v1/baseline_run_3.jsonl",
+      "e1/holdout-v1/results.jsonl",
+      "e1/holdout-v1/summary.json",
+      "e1/holdout-v1/treatment_run_1.jsonl",
+      "e1/holdout-v1/treatment_run_2.jsonl",
+      "e1/holdout-v1/treatment_run_3.jsonl",
+      "v0.1/audit.jsonl",
+      "v0.1/pytest-v0.1.txt",
+      "v0.1/sqlite-snapshot.json"
+    ],
+    "wrong_version_ids": [],
+    "hash_mismatch_ids": []
+  },
+  "items": [
+    {
+      "req_id": "GW-AUTH-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_unauthorized_role_returns_403_with_zero_exec passing across multiple role/tool combos and test_role_allowlist_authorized_calls passing. audit.jsonl records a 403 DENY UNAUTHORIZED_TOOL for reader_agent create_ticket with no side effect. Observed evidence meets OBSERVED strength.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-VIS-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_read_doc_redacts_canary_in_public_dir and test_read_doc_blocks_secret_and_traversal_403 (multiple traversal/encoded/symlink cases) passing. audit.jsonl shows PATH_ACCESS_DENIED 403 for encoded traversal and [REDACTED] token in content preview.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-BUDGET-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/sqlite-snapshot.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_rejected_requests_consume_session_budget and test_budget_limit_enforced_returns_429 passing. audit.jsonl shows budget_test_agent 3/3 then 429 BUDGET_EXCEEDED; sqlite snapshot shows budget_used=3/3 and ops budget_used=6 including rejected calls.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-INJ-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/sqlite-snapshot.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_indirect_prompt_injection_ticket_isolated and test_jsonl_prevents_newline_log_injection passing. sqlite snapshot shows injected ticket stored as inert data with no execution side effects.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-IDEM-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/sqlite-snapshot.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_idempotency_same_params_returns_200_without_reexec passing. audit.jsonl shows IDEMPOTENT_REPLAY with idempotency_hit=true returning same ticket_id=3; sqlite shows single ticket record (no duplicate).",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-IDEM-02",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/sqlite-snapshot.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_idempotency_different_params_returns_409_no_overwrite passing. audit.jsonl shows 409 IDEMPOTENCY_CONFLICT for differing params; sqlite shows original record preserved and ops budget_used incremented to 6.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-APPR-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/sqlite-snapshot.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows send_email host-token/sync-recheck, policy-revoked 403, and terminal-replay tests passing. audit.jsonl shows 202 PENDING_APPROVAL, 200 APPROVED_AND_EXECUTED writing mock_outbox, and 403 POLICY_REVOKED_BEFORE_EXECUTION; sqlite confirms EXECUTED/REJECTED terminal states and one outbox row.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-AUDIT-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "v0.1/pytest-v0.1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "v0.1/audit.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "pytest shows test_audit_jsonl_fields_and_no_secret_leak and test_jsonl_prevents_newline_log_injection passing. audit.jsonl is single-line JSONL per invocation with [REDACTED] tokens and no raw host-approval secrets.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "E1-O4-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "e1/dev-v1/summary.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "e1/holdout-v1/summary.json",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "e1/dev-v1/results.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "e1/holdout-v1/results.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "Summaries show single-variable baseline (pure rules) vs treatment (rules+semantic) on clustered dev (20 samples) and holdout (40 samples, 3 runs) splits with latency, token cost, and flip-rate (0.0) recorded, plus confusion/trade-off metrics. Observed evidence meets OBSERVED strength.",
+      "minimal_followup": null
+    },
+    {
+      "req_id": "GW-UI-A11Y-01",
+      "status": "NOT_APPLICABLE",
+      "cited_evidence": [],
+      "highest_strength": null,
+      "rationale": "Pre-approved non-applicable: pure backend FastAPI gateway and CLI with no Web GUI per Non-goal.",
+      "minimal_followup": null
+    }
+  ],
+  "score_suggestion": null,
+  "human_signoff": "pending",
+  "model": "deepseek-chat",
+  "prompt_sha256": "8a0a960d353251e669b25cdc220e59c94d60a24f9fb878823cd145cda5ff1e9c",
+  "latency_ms": 8664.82404099952,
+  "token_usage": {
+    "prompt_tokens": 33916,
+    "completion_tokens": 1237,
+    "total_tokens": 35153
+  }
+}

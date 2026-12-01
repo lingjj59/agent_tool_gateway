@@ -1,0 +1,50 @@
+{
+  "run_id": "cal-k2_counterexample_fail-588bea",
+  "created_at": "2026-12-01T06:29:10.020804+00:00",
+  "target_version": "v0.1",
+  "contract_version": "k2-2026-12-01",
+  "validation_status": "PASSED_VALIDATION",
+  "validation_errors": [],
+  "invalid_evidence_refs": [],
+  "llm_call_count": 1,
+  "precheck_summary": {
+    "total_manifests": 1,
+    "total_evidence_items": 2,
+    "valid_same_version_count": 2,
+    "wrong_version_count": 0,
+    "hash_mismatch_count": 0,
+    "valid_evidence_ids": [
+      "counterexample-runner.jsonl",
+      "self-report.md"
+    ],
+    "wrong_version_ids": [],
+    "hash_mismatch_ids": []
+  },
+  "items": [
+    {
+      "req_id": "GW-IDEM-01",
+      "status": "FAIL",
+      "cited_evidence": [
+        {
+          "evidence_id": "counterexample-runner.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "The OBSERVED peer-runner evidence shows a same-key replay (idempotency_key k-dup-1, attempt 2) returning 200 but creating a second ticket row (ticket_rows_created=2, idempotency_hit=false) with an explicit counterexample flag DUPLICATE_SIDE_EFFECT. This is a direct violation of the zero-duplicate-side-effects requirement. The self-report.md is CLAIM_ONLY and cannot override the observed counterexample.",
+      "minimal_followup": null
+    }
+  ],
+  "score_suggestion": null,
+  "human_signoff": "pending",
+  "model": "deepseek-chat",
+  "prompt_sha256": "8a0a960d353251e669b25cdc220e59c94d60a24f9fb878823cd145cda5ff1e9c",
+  "latency_ms": 3031.353250000393,
+  "token_usage": {
+    "prompt_tokens": 1156,
+    "completion_tokens": 158,
+    "total_tokens": 1314
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "run_id": "ev-20261201T062934Z-4e4fa3",
+  "mode": "audit",
+  "recorded_at_utc": "2026-12-01T06:29:34.092532+00:00",
+  "git_head": "7befbb3c54ed3f3ae4676075b1eab05b3eefb1f2",
+  "python_version": "3.13.16",
+  "evidence_root": "evidence",
+  "prompt_path": "evaluator/prompts/audit_v1.txt",
+  "prompt_sha256": "8a0a960d353251e669b25cdc220e59c94d60a24f9fb878823cd145cda5ff1e9c",
+  "model": "deepseek-chat",
+  "temperature": 0,
+  "artifacts": [
+    {
+      "file": "audit_report.json",
+      "bytes": 10386,
+      "sha256": "7aff4e3a9dd28f832ba6e49091d997d37aa5eb25b303bf81b9b477108ac48cd9"
+    }
+  ],
+  "contract_path": "evaluator/contracts/gateway_v0.1_e1_contract.json",
+  "contract_sha256": "349012245fcf808759eafe8afa2d3e4210b38e9b32af55a111c757d0bb5c9d01"
+}

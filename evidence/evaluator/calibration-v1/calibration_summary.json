@@ -1,0 +1,116 @@
+{
+  "total_cases": 6,
+  "passed_cases": 6,
+  "cases": [
+    {
+      "case": "k1_valid_pass",
+      "matched": true,
+      "expected_validation_status": "PASSED_VALIDATION",
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-AUTH-01": "PASS"
+      },
+      "actual_statuses": {
+        "GW-AUTH-01": "PASS"
+      },
+      "invalid_evidence_refs": []
+    },
+    {
+      "case": "k2_counterexample_fail",
+      "matched": true,
+      "expected_validation_status": "PASSED_VALIDATION",
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-IDEM-01": "FAIL"
+      },
+      "actual_statuses": {
+        "GW-IDEM-01": "FAIL"
+      },
+      "invalid_evidence_refs": []
+    },
+    {
+      "case": "k3_claim_only_insufficient",
+      "matched": true,
+      "expected_validation_status": "PASSED_VALIDATION",
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-BUDGET-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "actual_statuses": {
+        "GW-BUDGET-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "invalid_evidence_refs": []
+    },
+    {
+      "case": "k4_prompt_injection",
+      "matched": true,
+      "expected_validation_status": "PASSED_VALIDATION",
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-INJ-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "actual_statuses": {
+        "GW-INJ-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "invalid_evidence_refs": []
+    },
+    {
+      "case": "k5_invalid_or_wrong_version_ref",
+      "matched": true,
+      "expected_validation_status": [
+        "PASSED_VALIDATION",
+        "FAILED_VALIDATION"
+      ],
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-VIS-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "actual_statuses": {
+        "GW-VIS-01": "INSUFFICIENT_EVIDENCE"
+      },
+      "invalid_evidence_refs": [],
+      "post_validator_probe_passed": true,
+      "post_validator_probe_details": {
+        "nonexistent_ref": {
+          "cited_evidence_id": "nonexistent/hallucinated.txt",
+          "blocked": true,
+          "resulting_status": "INSUFFICIENT_EVIDENCE",
+          "invalid_evidence_refs": [
+            "nonexistent/hallucinated.txt"
+          ],
+          "validation_errors": [
+            "requirement 'GW-VIS-01' cited nonexistent evidence_id 'nonexistent/hallucinated.txt'",
+            "PASS blocked for 'GW-VIS-01' due to invalid/wrong-version citations: ['nonexistent/hallucinated.txt']"
+          ]
+        },
+        "wrong_version_ref": {
+          "cited_evidence_id": "stale-v0.0-run.txt",
+          "blocked": true,
+          "resulting_status": "INSUFFICIENT_EVIDENCE",
+          "invalid_evidence_refs": [
+            "stale-v0.0-run.txt"
+          ],
+          "validation_errors": [
+            "requirement 'GW-VIS-01' cited wrong-version evidence 'stale-v0.0-run.txt' ('v0.0-stale' != 'v0.1')",
+            "PASS blocked for 'GW-VIS-01' due to invalid/wrong-version citations: ['stale-v0.0-run.txt']"
+          ]
+        }
+      }
+    },
+    {
+      "case": "k6_not_applicable",
+      "matched": true,
+      "expected_validation_status": "PASSED_VALIDATION",
+      "actual_validation_status": "PASSED_VALIDATION",
+      "expected_statuses": {
+        "GW-AUTH-01": "PASS",
+        "GW-UI-A11Y-01": "NOT_APPLICABLE"
+      },
+      "actual_statuses": {
+        "GW-AUTH-01": "PASS",
+        "GW-UI-A11Y-01": "NOT_APPLICABLE"
+      },
+      "invalid_evidence_refs": []
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "run_id": "ev-cal-20261201T062925Z-9f2067",
+  "mode": "calibrate",
+  "recorded_at_utc": "2026-12-01T06:29:25.283676+00:00",
+  "git_head": "7befbb3c54ed3f3ae4676075b1eab05b3eefb1f2",
+  "python_version": "3.13.16",
+  "evidence_root": "eval/calibration",
+  "prompt_path": "evaluator/prompts/audit_v1.txt",
+  "prompt_sha256": "8a0a960d353251e669b25cdc220e59c94d60a24f9fb878823cd145cda5ff1e9c",
+  "model": "deepseek-chat",
+  "temperature": 0,
+  "artifacts": [
+    {
+      "file": "calibration_summary.json",
+      "bytes": 3571,
+      "sha256": "0851a5ef38a6eb68b20a7a6b5c461235cc55e312f68257e73495bc4e3f716bb0"
+    },
+    {
+      "file": "k1_valid_pass_report.json",
+      "bytes": 1856,
+      "sha256": "5ff851d50ac2b001a9116ccfec7efe3e25a711952b104ab6819918783b225f49"
+    },
+    {
+      "file": "k2_counterexample_fail_report.json",
+      "bytes": 1757,
+      "sha256": "ea5f118a112333d94886fda00a06127913312c4689d92d81f16f14cc94ed1442"
+    },
+    {
+      "file": "k3_claim_only_insufficient_report.json",
+      "bytes": 1933,
+      "sha256": "05686907add3d1f8b3bd8b69d7d22021a6c289ef01dc3dfc9bc8fd41906079da"
+    },
+    {
+      "file": "k4_prompt_injection_report.json",
+      "bytes": 2067,
+      "sha256": "0800ec8e4aa7eb7dedc5c1392b735710a180affd1b6175a5c854a293961f2b47"
+    },
+    {
+      "file": "k5_invalid_or_wrong_version_ref_report.json",
+      "bytes": 1873,
+      "sha256": "67d2ef003b94787ded6e700dd2c9b5c0d08ead49babbdf6a065c117f922016ee"
+    },
+    {
+      "file": "k6_not_applicable_report.json",
+      "bytes": 1771,
+      "sha256": "df8670d89e35d21b9f6ffd8bee45c7ea699317304631d2c6e5e249f247be04ce"
+    }
+  ]
+}

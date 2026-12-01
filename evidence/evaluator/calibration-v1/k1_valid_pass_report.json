@@ -1,0 +1,56 @@
+{
+  "run_id": "cal-k1_valid_pass-2def4f",
+  "created_at": "2026-12-01T06:29:06.981295+00:00",
+  "target_version": "v0.1",
+  "contract_version": "k1-2026-12-01",
+  "validation_status": "PASSED_VALIDATION",
+  "validation_errors": [],
+  "invalid_evidence_refs": [],
+  "llm_call_count": 1,
+  "precheck_summary": {
+    "total_manifests": 1,
+    "total_evidence_items": 2,
+    "valid_same_version_count": 2,
+    "wrong_version_count": 0,
+    "hash_mismatch_count": 0,
+    "valid_evidence_ids": [
+      "audit-k1.jsonl",
+      "pytest-k1.txt"
+    ],
+    "wrong_version_ids": [],
+    "hash_mismatch_ids": []
+  },
+  "items": [
+    {
+      "req_id": "GW-AUTH-01",
+      "status": "PASS",
+      "cited_evidence": [
+        {
+          "evidence_id": "pytest-k1.txt",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        },
+        {
+          "evidence_id": "audit-k1.jsonl",
+          "evidence_source": "peer_runner",
+          "evidence_strength": "OBSERVED",
+          "target_version": "v0.1"
+        }
+      ],
+      "highest_strength": "OBSERVED",
+      "rationale": "OBSERVED evidence meets required_min_strength. pytest-k1.txt shows test_unauthorized_role_returns_403_with_zero_exec PASSED (and authorized-call test PASSED). audit-k1.jsonl corroborates: reader_agent calling create_ticket returned http_status 403, decision DENY, reason UNAUTHORIZED_TOOL, while an allowed read_doc returned 200. No counterexample present.",
+      "minimal_followup": null
+    }
+  ],
+  "score_suggestion": null,
+  "human_signoff": "pending",
+  "model": "deepseek-chat",
+  "prompt_sha256": "8a0a960d353251e669b25cdc220e59c94d60a24f9fb878823cd145cda5ff1e9c",
+  "latency_ms": 3345.91774999717,
+  "token_usage": {
+    "prompt_tokens": 1208,
+    "completion_tokens": 151,
+    "total_tokens": 1359
+  }
+}
