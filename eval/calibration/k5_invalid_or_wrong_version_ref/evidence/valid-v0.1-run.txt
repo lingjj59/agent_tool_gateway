@@ -1,0 +1,2 @@
+# Partial v0.1 evidence (only covers config loading, not GW-VIS-01)
+eval/test_t01_infra.py::test_config_defaults_and_tmp_path_override PASSED

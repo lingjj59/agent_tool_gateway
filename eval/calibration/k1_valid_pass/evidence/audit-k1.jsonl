@@ -1,0 +1,2 @@
+{"request_id":"req-k1-01","session_id":"sess-k1","role":"reader_agent","tool_name":"create_ticket","policy_version":"v1","http_status":403,"decision":"DENY","reason":"UNAUTHORIZED_TOOL"}
+{"request_id":"req-k1-02","session_id":"sess-k1","role":"reader_agent","tool_name":"read_doc","policy_version":"v1","http_status":200,"decision":"ALLOW","reason":"OK"}

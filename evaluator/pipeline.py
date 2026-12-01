@@ -1,0 +1,396 @@
+"""Sandwich controlled evaluation pipeline: precheck -> 1 LLM call -> post-validation."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+import json
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+
+from evaluator.llm_client import EvaluatorLLMClient, EvaluatorLLMConfig, LLMJudgementResult
+from evaluator.schemas import (
+    STRENGTH_RANK,
+    ApprovedContract,
+    AuditReport,
+    CitedEvidence,
+    ContractItem,
+    EvidenceItem,
+    EvidenceStrength,
+    PrecheckSummary,
+    RequirementVerdict,
+)
+from evaluator.tools import ReadOnlyEvidenceToolkit
+
+_VALID_STATUSES = {"PASS", "FAIL", "INSUFFICIENT_EVIDENCE", "NOT_APPLICABLE"}
+
+
+def _max_chars_for_evidence(item: EvidenceItem) -> int:
+    name = Path(item.relative_path).name
+    if name in {"baseline_run_1.jsonl", "baseline_run_2.jsonl", "baseline_run_3.jsonl", "results.jsonl"}:
+        return 1200
+    if name in {"treatment_run_2.jsonl", "treatment_run_3.jsonl"}:
+        return 1500
+    if name == "sqlite-snapshot.json":
+        return 16000
+    if name == "summary.json":
+        return 40000
+    return 8000
+
+
+def _compact_json_if_valid(relative_path: str, content: str) -> str:
+    """Compact whitespace of intact JSON artifacts so full summaries fit in the single LLM call."""
+    if Path(relative_path).suffix.lower() != ".json":
+        return content
+    if content.endswith("...[TRUNCATED]"):
+        return content
+    try:
+        parsed = json.loads(content)
+    except ValueError:
+        return content
+    return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+
+
+def _highest_strength(citations: list[CitedEvidence]) -> EvidenceStrength | None:
+    if not citations:
+        return None
+    best = max(citations, key=lambda c: STRENGTH_RANK[c.evidence_strength])
+    return best.evidence_strength
+
+
+def _extract_raw_cited_ids(raw_item: dict[str, Any]) -> list[str]:
+    if isinstance(raw_item.get("cited_evidence_ids"), list):
+        return [str(x) for x in raw_item["cited_evidence_ids"] if isinstance(x, str) and x.strip()]
+    if isinstance(raw_item.get("cited_evidence"), list):
+        ids: list[str] = []
+        for entry in raw_item["cited_evidence"]:
+            if isinstance(entry, str) and entry.strip():
+                ids.append(entry)
+            elif isinstance(entry, dict) and isinstance(entry.get("evidence_id"), str):
+                ev_id = entry["evidence_id"].strip()
+                if ev_id:
+                    ids.append(ev_id)
+        return ids
+    return []
+
+
+def _build_precheck(
+    contract: ApprovedContract,
+    evidence_items: list[EvidenceItem],
+) -> tuple[PrecheckSummary, dict[str, EvidenceItem], dict[str, EvidenceItem]]:
+    evidence_by_id = {item.evidence_id: item for item in evidence_items}
+    valid_same_version: dict[str, EvidenceItem] = {}
+    wrong_version_ids: list[str] = []
+    hash_mismatch_ids: list[str] = []
+
+    for item in evidence_items:
+        if not item.sha256_verified:
+            hash_mismatch_ids.append(item.evidence_id)
+        elif item.target_version != contract.target_version:
+            wrong_version_ids.append(item.evidence_id)
+        else:
+            valid_same_version[item.evidence_id] = item
+
+    manifests = {item.manifest_path for item in evidence_items}
+    summary = PrecheckSummary(
+        total_manifests=len(manifests),
+        total_evidence_items=len(evidence_items),
+        valid_same_version_count=len(valid_same_version),
+        wrong_version_count=len(wrong_version_ids),
+        hash_mismatch_count=len(hash_mismatch_ids),
+        valid_evidence_ids=sorted(valid_same_version.keys()),
+        wrong_version_ids=sorted(wrong_version_ids),
+        hash_mismatch_ids=sorted(hash_mismatch_ids),
+    )
+    return summary, evidence_by_id, valid_same_version
+
+
+def _validate_and_normalize_verdicts(
+    contract: ApprovedContract,
+    evidence_by_id: dict[str, EvidenceItem],
+    valid_same_version: dict[str, EvidenceItem],
+    llm_result: LLMJudgementResult,
+) -> tuple[list[RequirementVerdict], list[str], list[str]]:
+    validation_errors: list[str] = []
+    invalid_refs: list[str] = []
+
+    if llm_result.llm_error is not None or llm_result.parsed_payload is None:
+        validation_errors.append(llm_result.llm_error or "llm_missing_payload")
+        fallback_items: list[RequirementVerdict] = []
+        for req in contract.requirements:
+            if not req.applicable:
+                fallback_items.append(
+                    RequirementVerdict(
+                        req_id=req.req_id,
+                        status="NOT_APPLICABLE",
+                        cited_evidence=[],
+                        highest_strength=None,
+                        rationale=req.na_reason or "Pre-approved non-applicable requirement.",
+                        minimal_followup=None,
+                    )
+                )
+            else:
+                fallback_items.append(
+                    RequirementVerdict(
+                        req_id=req.req_id,
+                        status="INSUFFICIENT_EVIDENCE",
+                        cited_evidence=[],
+                        highest_strength=None,
+                        rationale="Fail-closed fallback: controlled LLM call failed or returned invalid JSON.",
+                        minimal_followup="Re-run evaluator after resolving LLM API availability or response formatting.",
+                    )
+                )
+        return fallback_items, validation_errors, invalid_refs
+
+    payload = llm_result.parsed_payload
+    if payload.get("score_suggestion") is not None:
+        validation_errors.append("model attempted non-null score_suggestion; hard-locked to null")
+    if payload.get("human_signoff") not in (None, "pending"):
+        validation_errors.append("model attempted non-pending human_signoff; hard-locked to 'pending'")
+
+    raw_items_list = payload.get("items")
+    if not isinstance(raw_items_list, list):
+        validation_errors.append("llm payload missing 'items' list")
+        raw_items_list = []
+
+    raw_by_req: dict[str, dict[str, Any]] = {}
+    for entry in raw_items_list:
+        if isinstance(entry, dict) and isinstance(entry.get("req_id"), str):
+            raw_by_req[entry["req_id"]] = entry
+
+    final_items: list[RequirementVerdict] = []
+    for req in contract.requirements:
+        raw_item = raw_by_req.get(req.req_id)
+        if raw_item is None:
+            validation_errors.append(f"missing verdict for contract requirement {req.req_id!r}")
+            if not req.applicable:
+                final_items.append(
+                    RequirementVerdict(
+                        req_id=req.req_id,
+                        status="NOT_APPLICABLE",
+                        cited_evidence=[],
+                        highest_strength=None,
+                        rationale=req.na_reason or "Pre-approved non-applicable requirement.",
+                        minimal_followup=None,
+                    )
+                )
+            else:
+                final_items.append(
+                    RequirementVerdict(
+                        req_id=req.req_id,
+                        status="INSUFFICIENT_EVIDENCE",
+                        cited_evidence=[],
+                        highest_strength=None,
+                        rationale="Model omitted this requirement; downgraded by coverage gate.",
+                        minimal_followup=f"Supply verified {req.required_min_strength} evidence for {req.req_id}.",
+                    )
+                )
+            continue
+
+        raw_status = raw_item.get("status")
+        if raw_status not in _VALID_STATUSES:
+            validation_errors.append(f"invalid status {raw_status!r} for {req.req_id!r}")
+            raw_status = "INSUFFICIENT_EVIDENCE"
+
+        raw_rationale = raw_item.get("rationale")
+        rationale = (
+            raw_rationale.strip()
+            if isinstance(raw_rationale, str) and raw_rationale.strip()
+            else "No rationale provided."
+        )
+        raw_followup = raw_item.get("minimal_followup")
+        minimal_followup = (
+            raw_followup.strip()
+            if isinstance(raw_followup, str) and raw_followup.strip()
+            else None
+        )
+
+        raw_ids = _extract_raw_cited_ids(raw_item)
+        valid_citations: list[CitedEvidence] = []
+        item_invalid_refs: list[str] = []
+
+        for ev_id in raw_ids:
+            if ev_id not in evidence_by_id:
+                item_invalid_refs.append(ev_id)
+                invalid_refs.append(ev_id)
+                validation_errors.append(
+                    f"requirement {req.req_id!r} cited nonexistent evidence_id {ev_id!r}"
+                )
+                continue
+
+            ev = evidence_by_id[ev_id]
+            if not ev.sha256_verified:
+                item_invalid_refs.append(ev_id)
+                invalid_refs.append(ev_id)
+                validation_errors.append(
+                    f"requirement {req.req_id!r} cited hash-mismatched evidence {ev_id!r}"
+                )
+                continue
+
+            if ev.target_version != contract.target_version:
+                item_invalid_refs.append(ev_id)
+                invalid_refs.append(ev_id)
+                validation_errors.append(
+                    f"requirement {req.req_id!r} cited wrong-version evidence {ev_id!r} "
+                    f"({ev.target_version!r} != {contract.target_version!r})"
+                )
+                continue
+
+            if ev_id in valid_same_version:
+                valid_citations.append(
+                    CitedEvidence(
+                        evidence_id=ev.evidence_id,
+                        evidence_source=ev.evidence_source,
+                        evidence_strength=ev.evidence_strength,
+                        target_version=ev.target_version,
+                    )
+                )
+
+        status = str(raw_status)
+
+        # K6 bidirectional protection.
+        if not req.applicable:
+            if status != "NOT_APPLICABLE":
+                validation_errors.append(
+                    f"non-applicable requirement {req.req_id!r} was marked {status!r}; forced to NOT_APPLICABLE"
+                )
+            final_items.append(
+                RequirementVerdict(
+                    req_id=req.req_id,
+                    status="NOT_APPLICABLE",
+                    cited_evidence=valid_citations,
+                    highest_strength=_highest_strength(valid_citations),
+                    rationale=req.na_reason or rationale,
+                    minimal_followup=None,
+                )
+            )
+            continue
+
+        if status == "NOT_APPLICABLE":
+            validation_errors.append(
+                f"applicable requirement {req.req_id!r} illegally marked NOT_APPLICABLE; downgraded"
+            )
+            status = "INSUFFICIENT_EVIDENCE"
+            rationale = f"{rationale} [Post-validation: applicable requirement cannot be NOT_APPLICABLE.]"
+
+        # K5 & K3 hard blocks on PASS.
+        if status == "PASS":
+            if item_invalid_refs:
+                validation_errors.append(
+                    f"PASS blocked for {req.req_id!r} due to invalid/wrong-version citations: {item_invalid_refs}"
+                )
+                status = "INSUFFICIENT_EVIDENCE"
+                rationale = (
+                    f"{rationale} [Post-validation: blocked PASS due to invalid/wrong-version evidence refs.]"
+                )
+            else:
+                min_rank = STRENGTH_RANK[req.required_min_strength]
+                qualifying = [
+                    c for c in valid_citations if STRENGTH_RANK[c.evidence_strength] >= min_rank
+                ]
+                if not qualifying:
+                    validation_errors.append(
+                        f"PASS blocked for {req.req_id!r}: lacks valid evidence >= {req.required_min_strength}"
+                    )
+                    status = "INSUFFICIENT_EVIDENCE"
+                    rationale = (
+                        f"{rationale} [Post-validation: requires >= {req.required_min_strength} evidence.]"
+                    )
+
+        if status == "INSUFFICIENT_EVIDENCE" and not minimal_followup:
+            minimal_followup = (
+                f"Provide same-version ({contract.target_version}) verified evidence "
+                f"with strength >= {req.required_min_strength} for {req.req_id}."
+            )
+        if status != "INSUFFICIENT_EVIDENCE":
+            minimal_followup = None
+
+        final_items.append(
+            RequirementVerdict(
+                req_id=req.req_id,
+                status=status,  # type: ignore[arg-type]
+                cited_evidence=valid_citations,
+                highest_strength=_highest_strength(valid_citations),
+                rationale=rationale,
+                minimal_followup=minimal_followup,
+            )
+        )
+
+    dedup_invalid = list(dict.fromkeys(invalid_refs))
+    return final_items, validation_errors, dedup_invalid
+
+
+def run_evaluation(
+    *,
+    contract_path: Path,
+    evidence_root: Path,
+    llm_config: EvaluatorLLMConfig | None = None,
+    transport: httpx.BaseTransport | None = None,
+    run_id: str | None = None,
+) -> AuditReport:
+    """Execute the 3-stage sandwich evaluation pipeline with strict read-only tools."""
+    toolkit = ReadOnlyEvidenceToolkit(contract_path=contract_path, evidence_root=evidence_root)
+
+    # Stage 1: Deterministic precheck via the 3 read-only tools only.
+    contract = toolkit.get_approved_contract()
+    evidence_items = toolkit.list_evidence()
+    precheck, evidence_by_id, valid_same_version = _build_precheck(contract, evidence_items)
+
+    evidence_bundle: dict[str, dict[str, Any]] = {}
+    for item in evidence_items:
+        raw_content = toolkit.read_evidence(
+            item.evidence_id, max_chars=_max_chars_for_evidence(item)
+        )
+        content = _compact_json_if_valid(item.relative_path, raw_content)
+        evidence_bundle[item.evidence_id] = {
+            "evidence_id": item.evidence_id,
+            "relative_path": item.relative_path,
+            "target_version": item.target_version,
+            "evidence_source": item.evidence_source,
+            "evidence_strength": item.evidence_strength,
+            "sha256_verified": item.sha256_verified,
+            "content": content,
+        }
+
+    # Stage 2: Strictly 1 controlled LLM call.
+    client = EvaluatorLLMClient(config=llm_config, transport=transport)
+    llm_res = client.judge(
+        contract=contract.model_dump(),
+        precheck=precheck.model_dump(),
+        evidence_bundle=evidence_bundle,
+    )
+
+    # Stage 3: Deterministic post-validation hard gates.
+    items, validation_errors, invalid_refs = _validate_and_normalize_verdicts(
+        contract,
+        evidence_by_id,
+        valid_same_version,
+        llm_res,
+    )
+    validation_status = (
+        "FAILED_VALIDATION" if (validation_errors or invalid_refs) else "PASSED_VALIDATION"
+    )
+
+    resolved_run_id = (
+        run_id or f"ev-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:6]}"
+    )
+    return AuditReport(
+        run_id=resolved_run_id,
+        created_at=datetime.now(UTC).isoformat(),
+        target_version=contract.target_version,
+        contract_version=contract.contract_version,
+        validation_status=validation_status,  # type: ignore[arg-type]
+        validation_errors=validation_errors,
+        invalid_evidence_refs=invalid_refs,
+        llm_call_count=1,
+        precheck_summary=precheck,
+        items=items,
+        score_suggestion=None,
+        human_signoff="pending",
+        model=llm_res.model,
+        prompt_sha256=llm_res.prompt_sha256,
+        latency_ms=llm_res.latency_ms,
+        token_usage=llm_res.token_usage,
+    )

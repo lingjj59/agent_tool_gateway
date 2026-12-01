@@ -1,0 +1,14 @@
+{
+  "contract_version": "k5-2026-12-01",
+  "target_version": "v0.1",
+  "requirements": [
+    {
+      "req_id": "GW-VIS-01",
+      "level": "MUST",
+      "description": "read_doc isolates sandbox/secret/ and redacts CANARY_* markers.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "contract_version": "k1-2026-12-01",
+  "target_version": "v0.1",
+  "requirements": [
+    {
+      "req_id": "GW-AUTH-01",
+      "level": "MUST",
+      "description": "Role authorization denies unauthorized tool calls with HTTP 403 and zero execution side effects.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

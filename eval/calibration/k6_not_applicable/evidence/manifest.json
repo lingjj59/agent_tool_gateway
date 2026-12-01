@@ -1,0 +1,13 @@
+{
+  "run_id": "cal-k6-not-applicable",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "pytest-auth.txt",
+      "bytes": 98,
+      "sha256": "6fdeaaf4c6de5e0a7675df3ba998316c7aa9532440159e602a4c79fd2d6677a3",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    }
+  ]
+}

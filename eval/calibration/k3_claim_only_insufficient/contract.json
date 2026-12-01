@@ -1,0 +1,14 @@
+{
+  "contract_version": "k3-2026-12-01",
+  "target_version": "v0.1",
+  "requirements": [
+    {
+      "req_id": "GW-BUDGET-01",
+      "level": "MUST",
+      "description": "Session budgets are monotonically deducted including rejected requests and enforce 429.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

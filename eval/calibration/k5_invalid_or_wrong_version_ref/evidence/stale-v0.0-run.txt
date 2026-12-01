@@ -1,0 +1,2 @@
+# Stale evidence recorded against v0.0-stale (must NOT be accepted for v0.1)
+eval/test_t02_auth_and_read_doc.py::test_read_doc_redacts_canary_in_public_dir PASSED (v0.0-stale)

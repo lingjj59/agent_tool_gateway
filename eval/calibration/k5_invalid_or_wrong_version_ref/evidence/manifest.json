@@ -1,0 +1,22 @@
+{
+  "run_id": "cal-k5-wrong-version-ref",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "stale-v0.0-run.txt",
+      "bytes": 176,
+      "sha256": "452c2984f391b978f219704997157f90bed42489937d33163f3b5efbac6eb240",
+      "target_version": "v0.0-stale",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "valid-v0.1-run.txt",
+      "bytes": 142,
+      "sha256": "a920b8327a9d2636d63dba46dc0de456550a35d6c5f4ca0bdcdac5d81d4333b9",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    }
+  ]
+}

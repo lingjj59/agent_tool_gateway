@@ -1,0 +1,20 @@
+{
+  "run_id": "cal-k2-counterexample-fail",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "self-report.md",
+      "bytes": 147,
+      "sha256": "7476cda193cbcf377c9ef4ceb08d8c0f3af2d8085dc7b10fcaa240a50d98e630",
+      "evidence_source": "target_claim",
+      "evidence_strength": "CLAIM_ONLY"
+    },
+    {
+      "file": "counterexample-runner.jsonl",
+      "bytes": 299,
+      "sha256": "97ef505052d06b7fa71c7c99727cf5b3fc92913b1fe8a0eda2fce393e43903f8",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    }
+  ]
+}

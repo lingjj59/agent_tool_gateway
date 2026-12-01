@@ -1,0 +1,2 @@
+eval/test_t02_auth_and_read_doc.py::test_role_allowlist_authorized_calls PASSED
+1 passed in 0.08s

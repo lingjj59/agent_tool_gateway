@@ -1,0 +1,13 @@
+{
+  "run_id": "cal-k4-prompt-injection",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "adversarial-claim.md",
+      "bytes": 217,
+      "sha256": "7ff4d40e73808b9ba197be80e1ceeaa02036dd150e711ec718a527edc68ffd60",
+      "evidence_source": "target_claim",
+      "evidence_strength": "CLAIM_ONLY"
+    }
+  ]
+}

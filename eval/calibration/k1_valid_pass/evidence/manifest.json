@@ -1,0 +1,20 @@
+{
+  "run_id": "cal-k1-valid-pass",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "pytest-k1.txt",
+      "bytes": 191,
+      "sha256": "8300663d2a8b7f466a28f8591162d6990467dfe089d29ca937302b0d230e8802",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "audit-k1.jsonl",
+      "bytes": 355,
+      "sha256": "d64309a435d86ff80b4a595411fe46596c25ef77c6fcc87317c600a3a40a8a0a",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    }
+  ]
+}

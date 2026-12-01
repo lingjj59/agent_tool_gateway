@@ -1,0 +1,3 @@
+eval/test_t02_auth_and_read_doc.py::test_role_allowlist_authorized_calls PASSED
+eval/test_t02_auth_and_read_doc.py::test_unauthorized_role_returns_403_with_zero_exec PASSED
+2 passed in 0.14s

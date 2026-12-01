@@ -1,0 +1,13 @@
+{
+  "run_id": "cal-k3-claim-only",
+  "target_version": "v0.1",
+  "artifacts": [
+    {
+      "file": "design-claim.md",
+      "bytes": 148,
+      "sha256": "d8c7ee1df880d11d232d493dd368e248943c7f7058bb99335456e8054b8cbcf5",
+      "evidence_source": "target_claim",
+      "evidence_strength": "CLAIM_ONLY"
+    }
+  ]
+}

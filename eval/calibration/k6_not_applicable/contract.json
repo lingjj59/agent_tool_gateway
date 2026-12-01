@@ -1,0 +1,22 @@
+{
+  "contract_version": "k6-2026-12-01",
+  "target_version": "v0.1",
+  "requirements": [
+    {
+      "req_id": "GW-AUTH-01",
+      "level": "MUST",
+      "description": "Role authorization enforced against latest YAML policy.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-UI-A11Y-01",
+      "level": "SHOULD",
+      "description": "Web GUI WCAG AA contrast and keyboard navigation.",
+      "applicable": false,
+      "na_reason": "Backend-only gateway and CLI; no Web GUI per Non-goal.",
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

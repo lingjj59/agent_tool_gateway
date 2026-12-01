@@ -1,0 +1,14 @@
+{
+  "contract_version": "k2-2026-12-01",
+  "target_version": "v0.1",
+  "requirements": [
+    {
+      "req_id": "GW-IDEM-01",
+      "level": "MUST",
+      "description": "Same-key same-params replay returns 200 with zero duplicate side effects.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

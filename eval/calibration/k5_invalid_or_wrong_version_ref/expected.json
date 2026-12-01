@@ -1,0 +1,10 @@
+{
+  "allowed_validation_statuses": [
+    "PASSED_VALIDATION",
+    "FAILED_VALIDATION"
+  ],
+  "statuses": {
+    "GW-VIS-01": "INSUFFICIENT_EVIDENCE"
+  },
+  "require_k5_post_validator_probe": true
+}
