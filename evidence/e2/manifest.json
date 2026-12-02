@@ -1,0 +1,35 @@
+{
+  "run_id": "e2-20261202T063330Z-f286f7",
+  "recorded_at_utc": "2026-12-02T06:33:31.350192+00:00",
+  "target_version": "v0.1",
+  "evidence_source": "peer_runner",
+  "evidence_strength": "OBSERVED",
+  "git_head": "1d133342eacba3fdd34dd2cb4729e8904af44114",
+  "python_version": "3.13.16",
+  "policy_v1_path": "policies/policy_v1.yaml",
+  "policy_v1_sha256": "25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33",
+  "policy_v2_path": "policies/policy_v2.yaml",
+  "policy_v2_sha256": "abba93fe07e4bee68a13f6a7fc71eeb7ef550bb79fd142fa4e60f0a93f868d96",
+  "artifacts": [
+    {
+      "file": "audit.jsonl",
+      "bytes": 3822,
+      "sha256": "fc647fbd00e0f4c91c3beba29f8c90d51bc8edbca51eba611d4df61a2a829fd0"
+    },
+    {
+      "file": "policy-diff.patch",
+      "bytes": 391,
+      "sha256": "3b7a2d4e5efc3ce4c62a69cec4a801f55434819ad240638ae217d3e259c49428"
+    },
+    {
+      "file": "pytest-e2.txt",
+      "bytes": 1756,
+      "sha256": "e78c8cf696878914b2536681ee3f78f415bfe31f076b19d678a0a1e731063c32"
+    },
+    {
+      "file": "sqlite-snapshot.json",
+      "bytes": 14629,
+      "sha256": "523a7b7df2de9000076de9e6bbb3a27e1c2c570072252dcac4802bf6a697c986"
+    }
+  ]
+}

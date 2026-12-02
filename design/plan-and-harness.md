@@ -14,8 +14,8 @@
 | **M1｜开题与双层 Harness（Commit 1–3）** | 骨架、`.gitignore`、`TASK_CHARTER.md`、`brief/`、`design/` 全套契约/矩阵/架构/计划与根目录 `AGENTS.md` | 8 个 `GW-*` 与 `T-01`—`T-06` 全仓库文档无断链、无错位，人工审阅后提交 Commit 3 | 已完成 |
 | **M2｜纵向切片与 `v0.1` 冻结（`T-01`—`T-06`）** | 严格按卡纵向切片推进，每卡写代码前先交改动清单与断言设计获批，代码 + Pytest 跑绿后独立提交 | `T-01`—`T-06` 全部跑绿，全量回归通过后归档 `evidence/v0.1/` 待用户冻结 **`v0.1` 基线** | 本轮收官（`T-01`—`T-06` 落地） |
 | **M3｜E1 取舍实验（O4）** | `v0.1` 冻结基线上单变量对比“纯规则裁决” vs “规则 + 语义二审”，记录负结果与成本口径 | 输出实验卡、原始数据与 ADR | 已完成（ADR-003 待人类签署） |
-| **M4｜轻量评价 Agent（O3/O7）** | 3–4 个受限只读工具 + 确定性预检 + 1 次 LLM 判读 + `score_suggestion: null` + 人工签署 | 通过 `K1`—`K6` 校准集与错误分析 | `Pending` |
-| **M5｜E2 策略撤权与 E3 4 方向对抗（O5）** | E2 YAML 升版撤权（`POLICY_REVOKED_BEFORE_EXECUTION`）与 E3 4 方向对抗修复回归 | 产出 Diff、Finding、修复与回归证据 | `Pending` |
+| **M4｜轻量评价 Agent（O3/O7）** | 3–4 个受限只读工具 + 确定性预检 + 1 次 LLM 判读 + `score_suggestion: null` + 人工签署 | 通过 `K1`—`K6` 校准集与错误分析 | 已完成（`K1`–`K6` 实测 `6/6` 通过，首审卡待人类签署） |
+| **M5｜E2 策略撤权与 E3 4 方向对抗（O5）** | E2 YAML 升版撤权（`POLICY_REVOKED_BEFORE_EXECUTION`）与 E3 4 方向对抗修复回归 | 产出 Diff、Finding、修复与回归证据 | 进行中（E2 策略升版撤权已完成，待 E3 对抗修复） |
 | **M6｜交接与发布（O6/O7）** | 干净环境启动、SQLite/JSONL 重置与恢复演练实证、已知限制与最终人工签署 | `release/` 演练实证通过 + 人类签署 | `Pending` |
 
 ---
@@ -115,6 +115,8 @@
 | **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| `.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片回归（含 `test_t06_cli_and_e2e.py`）与本地工厂启动 |
 | **CLI 回放、检查与重置** | `.venv/bin/python -m src.cli replay\|inspect\|reset\|decide` | `T-06` 起 | **当前可跑（已落地）** | 审计回放、SQLite 5 表只读检查、干净重置与可选宿主审批 |
 | **E1 离线实验夹具单测** | `.venv/bin/pytest -v eval/test_e1_harness.py` | E1 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 E1 60 条数据集、防泄漏、Fail-closed、预算镜像与指标 |
+| **评价器离线校准单测** | `.venv/bin/pytest -v eval/test_evaluator_k1_k6.py` | 评价 Agent 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 3 只读工具、`K1`–`K6` 校准、后置硬阻断门禁与本仓烟雾测试 |
+| **E2 策略升版撤权单测** | `.venv/bin/pytest -v eval/test_e2_policy_revocation.py` | E2 起 | **当前可跑（已落地，零外网）** | 验证 `policy_v2.yaml` 最小撤权、无重启同步复核 `403`/`409`、历史审计逐字节不变、回滚与 `A-02` |
 
 #### B. Allow / Ask / Deny 权限边界
 - **Allow（当前阶段及已授权切片内可自动执行）**：

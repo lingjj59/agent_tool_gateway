@@ -1,0 +1,19 @@
+--- policies/policy_v1.yaml
++++ policies/policy_v2.yaml
+@@ -1,4 +1,4 @@
+-policy_version: "v1"
++policy_version: "v2"
+ 
+ roles:
+   reader_agent:
+@@ -13,9 +13,7 @@
+       - read_doc
+       - query_tickets
+       - create_ticket
+-      - send_email
+-    approval_required_tools:
+-      - send_email
++    approval_required_tools: []
+   budget_test_agent:
+     budget_limit: 3
+     allowed_tools:

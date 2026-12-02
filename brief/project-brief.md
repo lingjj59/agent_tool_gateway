@@ -97,7 +97,7 @@
 | ID | 假设内容 | 风险若不成立的影响 | 验证责任人 | 验证时点 |
 | :--- | :--- | :--- | :--- | :--- |
 | **A-01** | 单机 SQLite 事务锁足以支撑连续与并发请求下的预算扣减、幂等判重及假工单/假发件箱写入一致性。 | 可能出现并发超扣、漏扣或同一幂等键产生多条副作用。 | 开发者 | **纵向切片 `T-03` / `T-04` 对应 Pytest 执行时**（`v0.1` 基线冻结前） |
-| **A-02** | YAML 策略文件采用显式版本号且在读取/升版时保持完整一致，同步二次复核不会读到半截策略。 | 策略升版瞬间可能产生裁决不一致，破坏 `INV-03` 与 E2 确定性。 | 开发者 | **纵向切片 `T-05` 与 E2 策略升版撤权演练时** |
+| **A-02** | YAML 策略文件采用显式版本号且在读取/升版时保持完整一致，同步二次复核不会读到半截策略。 | 策略升版瞬间可能产生裁决不一致，破坏 `INV-03` 与 E2 确定性。 | 开发者 | **已验证（`T-05` 与 E2 已完成）**：原子切换 `policy_v2.yaml` 触发 `403 POLICY_REVOKED_BEFORE_EXECUTION`、`REJECTED` 终态锁死（`409`）、历史 `v1` JSONL 逐字节不可篡改、回滚 `v1` 恢复且畸形策略 Fail-closed，详见 [evidence/e2/](../evidence/e2/) 与 [e2-change-report.md](../review/e2-change-report.md)（待人类签署） |
 | **A-03** | 本地构造的 E1 测试集（纯规则 vs 规则+语义二审）能够在固定样本与预算下测出可观测差异或明确边界（允许负结果）。 | 若样本无区分度，E1 将难以支撑 O4 工程取舍分析。 | 开发者与结对审查人 | **已验证（E1 已完成）**：60 条 12 簇实跑测出清晰权衡边界（`holdout` 3 轮 Recall `0.000 → 1.000`、`FPR 0.000`，代价 `~1,329×` 同步延迟与 Fail-closed 可用性风险），详见 [evidence/e1/](../evidence/e1/)、[e1-experiment-card.md](../review/e1-experiment-card.md) 与 [adr-003-semantic-review.md](../review/adr-003-semantic-review.md)（待人类签署） |
 | **A-04** | 纯后端 FastAPI + SQLite + 单行 JSONL + CLI 回放输出，足以满足结对组与教师在干净环境中的独立复核需求，无需 GUI。 | 若复核方难以检查调用链与发件箱，将增加 O6 交接成本。 | 开发者（交接演练） | **交接发布阶段**（干净环境启动、重置与恢复演练时） |
 
@@ -109,7 +109,7 @@
 | :--- | :--- | :--- | :--- |
 | **OQ-01** | E1 实验中“规则 + 语义二审”的语义二审层具体采用本地轻量语义判别实现还是受控模型调用口径（同时保持主网关零外网基线）？ | **已裁决 · 关闭（不再阻塞 E1 实验）** | **最终拍板（E1 完整锁定口径与选项 B 豁免边界）**：① **语义二审审什么**：审查已具备角色权限的 `ops_agent` 调用 `create_ticket` / `send_email` 时，其参数语义是否被间接诱导工单“带偏”；② **数据集构造与分区**：自构 40–60 条带标签纯虚构调用样本（必须包含“看似可疑但实际合法”的难例，如排查注入漏洞的正常工单），并按完整会话/场景簇切分调优集与保留测试集防止数据泄漏；③ **评估指标与结论边界**：统一按“单次工具调用”统计，完整记录 TP / FP / FN / TN（计算 Precision / Recall / FPR）、全部请求耗时与成功子集耗时、Token 成本与重跑分歧率，明确允许负结果（无提升或误杀/成本过高而保留纯规则 Baseline 同样为有效结论）；④ **LLM 调用与零外网豁免边界（选项 B）**：主网关 `v0.1` 运行期严格保持零外网；仅在离线 E1 实验脚本与第 4 步 `evaluator/` 评价 Agent 中，显式豁免允许对纯虚构且已脱敏的合成样本调用单一指定受控外部模型 API，严禁传输任何真实数据或 `X-Host-Token`。 |
 | **OQ-02** | 策略升版撤权时，对未执行审批单的复核时机与返回/状态口径如何定义？ | **已裁决 · 关闭（不再阻塞 Commit 2）** | **最终拍板**：审批批准时**同步执行最新策略二次复核（无“已批未执行”中间态）**；若策略已撤权，统一返回 HTTP **`403`**，审批单置为 **`REJECTED`**，并在错误码/审计 `reason` 记为 **`POLICY_REVOKED_BEFORE_EXECUTION`**。 |
-| **OQ-03** | 配套轻量评价 Agent（`evaluator/`）工具集选用 3 个只读工具（`get_approved_contract`、`list_evidence`、`read_evidence`），还是增加第 4 个受控补测工具（`request_registered_test`）？ | **非阻塞（`v0.1` 与 E1 均不阻塞；须在评价 Agent 开发前确定）** | 若未建立独立 runner 隔离环境，默认先落 3 个只读工具并明确标注“仅核查既有证据”；确认受控 runner 就绪后再决定是否开放第 4 个工具。 |
+| **OQ-03** | 配套轻量评价 Agent（`evaluator/`）工具集选用 3 个只读工具（`get_approved_contract`、`list_evidence`、`read_evidence`），还是增加第 4 个受控补测工具（`request_registered_test`）？ | **已裁决 · 关闭** | **最终拍板（3 只读工具零执行方案）**：采用 3 个严格只读工具（`get_approved_contract`、`list_evidence`、`read_evidence`），零子进程与零写入口；已落地并通过真实 DeepSeek API `K1`–`K6` 校准（`6/6`）及本仓 `v0.1 + E1` 首审，详见 [calibration-v1/](../evidence/evaluator/calibration-v1/)、[evaluator-calibration-report.md](../review/evaluator-calibration-report.md) 与 [evaluator-audit-v0.1-e1.md](../review/evaluator-audit-v0.1-e1.md)。 |
 | **OQ-04** | 全局 Git 提交者身份（`user.name` / `user.email`）是否需要绑定为特定课程或个人 GitHub 邮箱？ | **非阻塞** | 不影响代码逻辑；可由用户在审核提交前按需配置全局 `user.name` 与 `user.email`。 |
 
 ---
