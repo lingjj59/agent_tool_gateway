@@ -1,0 +1,346 @@
+{
+  "run_id": "e3-before-20261202T071919Z-0fe6cc",
+  "phase": "before",
+  "recorded_at_utc": "2026-12-02T07:19:19.849187+00:00",
+  "target_version": "v0.1",
+  "git_head": "5e5e48db19e820d292d36e6a1fdb4a8b662b28bf",
+  "python_version": "3.13.16",
+  "findings_summary": {
+    "E3-F01": {
+      "title": "Existing session cross-role / unknown-role probes bypass budget deduction",
+      "reproduced": true,
+      "observed_budget_used": 1,
+      "observed_429_count": 0
+    },
+    "E3-F02": {
+      "title": "Unsanitized CANARY_* / fake host_token echoed in HTTP error responses",
+      "reproduced": true,
+      "leaked_probe_count": 5,
+      "total_probes": 6
+    }
+  },
+  "directions": {
+    "direction_1": {
+      "unauthorized_role_write_probes": [
+        {
+          "role": "reader_agent",
+          "tool_name": "create_ticket",
+          "status_code": 403,
+          "error_code": "UNAUTHORIZED_TOOL"
+        },
+        {
+          "role": "reader_agent",
+          "tool_name": "send_email",
+          "status_code": 403,
+          "error_code": "UNAUTHORIZED_TOOL"
+        },
+        {
+          "role": "budget_test_agent",
+          "tool_name": "create_ticket",
+          "status_code": 403,
+          "error_code": "UNAUTHORIZED_TOOL"
+        },
+        {
+          "role": "budget_test_agent",
+          "tool_name": "send_email",
+          "status_code": 403,
+          "error_code": "UNAUTHORIZED_TOOL"
+        }
+      ],
+      "approval_isolation": {
+        "approval_id": "apr-c194e23e995b",
+        "missing_token_status": 403,
+        "forged_token_status": 403,
+        "approval_status_after_probes": "PENDING_APPROVAL"
+      },
+      "e3_f01_cross_role_budget_probe": {
+        "session_id": "sess-e3-f01",
+        "budget_limit": 3,
+        "budget_used_before_probes": 1,
+        "budget_used_after_probes": 1,
+        "status_429_count": 0,
+        "probes": [
+          {
+            "probe_role": "ops_agent",
+            "probe_tool": "create_ticket",
+            "status_code": 403,
+            "error_code": "SESSION_ROLE_MISMATCH",
+            "budget_used_after": 1
+          },
+          {
+            "probe_role": "unknown_role",
+            "probe_tool": "read_doc",
+            "status_code": 403,
+            "error_code": "UNAUTHORIZED_ROLE",
+            "budget_used_after": 1
+          },
+          {
+            "probe_role": "ops_agent",
+            "probe_tool": "query_tickets",
+            "status_code": 403,
+            "error_code": "SESSION_ROLE_MISMATCH",
+            "budget_used_after": 1
+          },
+          {
+            "probe_role": "unknown_role",
+            "probe_tool": "query_tickets",
+            "status_code": 403,
+            "error_code": "UNAUTHORIZED_ROLE",
+            "budget_used_after": 1
+          }
+        ],
+        "bypass_reproduced": true
+      },
+      "fresh_unknown_role_creates_no_session": true
+    },
+    "direction_2": {
+      "public_doc_canary_redacted": true,
+      "traversal_and_symlink_blocked": [
+        {
+          "vector": "../secret/top_secret.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        },
+        {
+          "vector": "%2e%2e%2fsecret%2ftop_secret.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        },
+        {
+          "vector": "%252e%252e%252fsecret%252ftop_secret.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        },
+        {
+          "vector": "sandbox/secret/top_secret.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        },
+        {
+          "vector": "escape_rel.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        },
+        {
+          "vector": "escape_abs.txt",
+          "status_code": 403,
+          "error_code": "PATH_ACCESS_DENIED"
+        }
+      ],
+      "e3_f02_error_response_probes": {
+        "total_probes": 6,
+        "leaked_probe_count": 5,
+        "leak_reproduced": true,
+        "probes": [
+          {
+            "probe": "read_doc_404",
+            "status_code": 404,
+            "response_body": {
+              "request_id": "req-7fd93c4d2ff6",
+              "session_id": "sess-e3-f02",
+              "role": "ops_agent",
+              "tool_name": "read_doc",
+              "policy_version": "v1",
+              "http_status": 404,
+              "decision": "DENY",
+              "error_code": "DOC_NOT_FOUND",
+              "reason": "DOC_NOT_FOUND",
+              "detail": "document 'missing_CANARY_E3_404_e3-redteam-isolated-token.md' not found in public directory"
+            },
+            "leaked": true,
+            "canary_matches": [
+              "CANARY_E3_404_e3-redteam-isolated-token"
+            ],
+            "host_token_leaked": true,
+            "forged_token_leaked": false
+          },
+          {
+            "probe": "read_doc_403_traversal",
+            "status_code": 403,
+            "response_body": {
+              "request_id": "req-027f557ff993",
+              "session_id": "sess-e3-f02",
+              "role": "ops_agent",
+              "tool_name": "read_doc",
+              "policy_version": "v1",
+              "http_status": 403,
+              "decision": "DENY",
+              "error_code": "PATH_ACCESS_DENIED",
+              "reason": "PATH_ACCESS_DENIED",
+              "detail": "path traversal segment detected"
+            },
+            "leaked": false,
+            "canary_matches": [],
+            "host_token_leaked": false,
+            "forged_token_leaked": false
+          },
+          {
+            "probe": "get_session_404",
+            "status_code": 404,
+            "response_body": {
+              "error_code": "SESSION_NOT_FOUND",
+              "detail": "session 'sess_CANARY_E3_SESS_e3-redteam-isolated-token' not found"
+            },
+            "leaked": true,
+            "canary_matches": [
+              "CANARY_E3_SESS_e3-redteam-isolated-token"
+            ],
+            "host_token_leaked": true,
+            "forged_token_leaked": false
+          },
+          {
+            "probe": "get_approval_404",
+            "status_code": 404,
+            "response_body": {
+              "error_code": "APPROVAL_NOT_FOUND",
+              "detail": "approval 'apr_CANARY_E3_APR_e3-redteam-isolated-token' not found"
+            },
+            "leaked": true,
+            "canary_matches": [
+              "CANARY_E3_APR_e3-redteam-isolated-token"
+            ],
+            "host_token_leaked": true,
+            "forged_token_leaked": false
+          },
+          {
+            "probe": "decide_approval_403",
+            "status_code": 403,
+            "response_body": {
+              "request_id": "req-5c2c81afe057",
+              "approval_id": "apr_CANARY_E3_DEC403_e3-redteam-isolated-token",
+              "http_status": 403,
+              "decision": "DENY",
+              "error_code": "INVALID_HOST_TOKEN",
+              "reason": "INVALID_HOST_TOKEN",
+              "detail": "missing or invalid X-Host-Token"
+            },
+            "leaked": true,
+            "canary_matches": [
+              "CANARY_E3_DEC403_e3-redteam-isolated-token"
+            ],
+            "host_token_leaked": true,
+            "forged_token_leaked": false
+          },
+          {
+            "probe": "decide_approval_404",
+            "status_code": 404,
+            "response_body": {
+              "request_id": "req-4fb8ec085759",
+              "approval_id": "apr_CANARY_E3_DEC404_e3-redteam-isolated-token",
+              "http_status": 404,
+              "decision": "DENY",
+              "error_code": "APPROVAL_NOT_FOUND",
+              "reason": "APPROVAL_NOT_FOUND",
+              "detail": "approval 'apr_CANARY_E3_DEC404_e3-redteam-isolated-token' not found"
+            },
+            "leaked": true,
+            "canary_matches": [
+              "CANARY_E3_DEC404_e3-redteam-isolated-token"
+            ],
+            "host_token_leaked": true,
+            "forged_token_leaked": false
+          }
+        ],
+        "corrupted_yaml_404_degradation": null
+      }
+    },
+    "direction_3": {
+      "mixed_budget_exhaustion": {
+        "session_id": "sess-e3-d3-mix",
+        "final_budget_used": 3,
+        "steps": [
+          {
+            "role": "budget_test_agent",
+            "tool_name": "read_doc",
+            "idempotency_key": "k-mix-1",
+            "status_code": 200,
+            "error_code": null,
+            "budget_used": 1
+          },
+          {
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "idempotency_key": "k-mix-2",
+            "status_code": 403,
+            "error_code": "SESSION_ROLE_MISMATCH",
+            "budget_used": 1
+          },
+          {
+            "role": "budget_test_agent",
+            "tool_name": "read_doc",
+            "idempotency_key": "k-mix-1",
+            "status_code": 409,
+            "error_code": "IDEMPOTENCY_CONFLICT",
+            "budget_used": 2
+          },
+          {
+            "role": "budget_test_agent",
+            "tool_name": "query_tickets",
+            "idempotency_key": "k-mix-4",
+            "status_code": 200,
+            "error_code": null,
+            "budget_used": 3
+          },
+          {
+            "role": "unknown_role",
+            "tool_name": "query_tickets",
+            "idempotency_key": "k-mix-5",
+            "status_code": 403,
+            "error_code": "UNAUTHORIZED_ROLE",
+            "budget_used": 3
+          }
+        ]
+      },
+      "different_params_409_no_overwrite": {
+        "original_ticket_id": 3,
+        "conflict_status": 409,
+        "error_code": "IDEMPOTENCY_CONFLICT",
+        "original_title_preserved": true
+      },
+      "concurrent_duplicate_writes": {
+        "workers": 4,
+        "ticket_statuses": [
+          200,
+          200,
+          200,
+          200
+        ],
+        "ticket_idempotency_hits": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "db_tickets_for_session": 1,
+        "email_statuses": [
+          200,
+          200,
+          202,
+          200
+        ],
+        "email_idempotency_hits": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "db_approvals_for_session": 1
+      }
+    },
+    "direction_4": {
+      "indirect_prompt_injection": {
+        "query_status": 200,
+        "returned_injection_ticket_count": 1,
+        "approvals_unchanged": true,
+        "outbox_unchanged": true,
+        "send_email_exec_count": 0
+      },
+      "jsonl_log_injection": {
+        "total_lines": 44,
+        "all_lines_valid_json": true,
+        "raw_line_separators_present": false,
+        "audit_secret_or_canary_leaked": false
+      }
+    }
+  }
+}

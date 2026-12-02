@@ -108,6 +108,15 @@ class AuditLogger:
         self.compiled_patterns = tuple(re.compile(p) for p in redact_patterns)
         self.placeholder = placeholder
 
+    def sanitize(self, value: Any) -> Any:
+        """Recursively mask sensitive header keys, secret literals, and canary markers."""
+        return sanitize_value(
+            value,
+            self.compiled_patterns,
+            self.secret_values,
+            self.placeholder,
+        )
+
     def log_event(
         self,
         *,
@@ -140,12 +149,7 @@ class AuditLogger:
         if details is not None:
             raw_event["details"] = details
 
-        sanitized = sanitize_value(
-            raw_event,
-            self.compiled_patterns,
-            self.secret_values,
-            self.placeholder,
-        )
+        sanitized = self.sanitize(raw_event)
         # Compact single-line JSON + explicit U+2028/U+2029 escaping prevents splitlines() injection.
         line = (
             json.dumps(sanitized, ensure_ascii=False, separators=(",", ":"))

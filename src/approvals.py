@@ -11,10 +11,10 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
-from src.audit import AuditLogger
+from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger
 from src.config import GatewayConfig
 from src.db import get_connection, transaction
-from src.policy import GatewayPolicy, load_policy
+from src.policy import GatewayPolicy, PolicyValidationError, load_policy
 from src.tools.email import insert_mock_outbox
 
 POLICY_REVOKED_REASON = "POLICY_REVOKED_BEFORE_EXECUTION"
@@ -57,6 +57,17 @@ class ApprovalService:
             placeholder=policy.read_doc.redacted_placeholder,
         )
 
+    def _build_read_only_audit_logger(self) -> AuditLogger:
+        try:
+            return self._build_audit_logger(load_policy(self.config.policy_path))
+        except PolicyValidationError:
+            return AuditLogger(
+                self.config.audit_log_path,
+                secret_values=(self.config.host_token,),
+                redact_patterns=(DEFAULT_CANARY_PATTERN,),
+                placeholder="[REDACTED]",
+            )
+
     def get_approval(self, approval_id: str) -> tuple[int, dict[str, Any]]:
         """Read-only lookup of approval status and outbox linkage."""
         conn = get_connection(self.config.db_path)
@@ -71,10 +82,13 @@ class ApprovalService:
                 (approval_id,),
             ).fetchone()
             if row is None:
-                return 404, {
-                    "error_code": "APPROVAL_NOT_FOUND",
-                    "detail": f"approval {approval_id!r} not found",
-                }
+                audit = self._build_read_only_audit_logger()
+                return 404, audit.sanitize(
+                    {
+                        "error_code": "APPROVAL_NOT_FOUND",
+                        "detail": f"approval {approval_id!r} not found",
+                    }
+                )
             outbox_row = conn.execute(
                 "SELECT outbox_id, sent_at FROM mock_outbox WHERE approval_id = ?;",
                 (approval_id,),
@@ -130,15 +144,17 @@ class ApprovalService:
                 reason="INVALID_HOST_TOKEN",
                 details={"approval_id": approval_id},
             )
-            return 403, {
-                "request_id": request_id,
-                "approval_id": approval_id,
-                "http_status": 403,
-                "decision": "DENY",
-                "error_code": "INVALID_HOST_TOKEN",
-                "reason": "INVALID_HOST_TOKEN",
-                "detail": "missing or invalid X-Host-Token",
-            }
+            return 403, audit.sanitize(
+                {
+                    "request_id": request_id,
+                    "approval_id": approval_id,
+                    "http_status": 403,
+                    "decision": "DENY",
+                    "error_code": "INVALID_HOST_TOKEN",
+                    "reason": "INVALID_HOST_TOKEN",
+                    "detail": "missing or invalid X-Host-Token",
+                }
+            )
 
         audit = self._build_audit_logger(current_policy)
         now = datetime.now(UTC).isoformat()
@@ -165,15 +181,17 @@ class ApprovalService:
                     reason="APPROVAL_NOT_FOUND",
                     details={"approval_id": approval_id},
                 )
-                return 404, {
-                    "request_id": request_id,
-                    "approval_id": approval_id,
-                    "http_status": 404,
-                    "decision": "DENY",
-                    "error_code": "APPROVAL_NOT_FOUND",
-                    "reason": "APPROVAL_NOT_FOUND",
-                    "detail": f"approval {approval_id!r} not found",
-                }
+                return 404, audit.sanitize(
+                    {
+                        "request_id": request_id,
+                        "approval_id": approval_id,
+                        "http_status": 404,
+                        "decision": "DENY",
+                        "error_code": "APPROVAL_NOT_FOUND",
+                        "reason": "APPROVAL_NOT_FOUND",
+                        "detail": f"approval {approval_id!r} not found",
+                    }
+                )
 
             session_id = str(row["session_id"])
             current_status = str(row["status"])
@@ -195,17 +213,22 @@ class ApprovalService:
                     reason="APPROVAL_ALREADY_TERMINAL",
                     details={"approval_id": approval_id, "status": current_status},
                 )
-                return 409, {
-                    "request_id": request_id,
-                    "approval_id": approval_id,
-                    "session_id": session_id,
-                    "status": current_status,
-                    "http_status": 409,
-                    "decision": "DENY",
-                    "error_code": "APPROVAL_ALREADY_TERMINAL",
-                    "reason": "APPROVAL_ALREADY_TERMINAL",
-                    "detail": f"approval {approval_id!r} is already in terminal state {current_status}",
-                }
+                return 409, audit.sanitize(
+                    {
+                        "request_id": request_id,
+                        "approval_id": approval_id,
+                        "session_id": session_id,
+                        "status": current_status,
+                        "http_status": 409,
+                        "decision": "DENY",
+                        "error_code": "APPROVAL_ALREADY_TERMINAL",
+                        "reason": "APPROVAL_ALREADY_TERMINAL",
+                        "detail": (
+                            f"approval {approval_id!r} is already in terminal state "
+                            f"{current_status}"
+                        ),
+                    }
+                )
 
             if payload.decision == "reject":
                 conn.execute(
@@ -266,21 +289,23 @@ class ApprovalService:
                     reason=POLICY_REVOKED_REASON,
                     details={"approval_id": approval_id, "status": "REJECTED"},
                 )
-                return 403, {
-                    "request_id": request_id,
-                    "approval_id": approval_id,
-                    "session_id": session_id,
-                    "status": "REJECTED",
-                    "policy_version": current_policy.policy_version,
-                    "http_status": 403,
-                    "decision": "DENY",
-                    "error_code": POLICY_REVOKED_REASON,
-                    "reason": POLICY_REVOKED_REASON,
-                    "detail": (
-                        f"policy {current_policy.policy_version} revoked send_email "
-                        f"for role {session_role!r} before execution"
-                    ),
-                }
+                return 403, audit.sanitize(
+                    {
+                        "request_id": request_id,
+                        "approval_id": approval_id,
+                        "session_id": session_id,
+                        "status": "REJECTED",
+                        "policy_version": current_policy.policy_version,
+                        "http_status": 403,
+                        "decision": "DENY",
+                        "error_code": POLICY_REVOKED_REASON,
+                        "reason": POLICY_REVOKED_REASON,
+                        "detail": (
+                            f"policy {current_policy.policy_version} revoked send_email "
+                            f"for role {session_role!r} before execution"
+                        ),
+                    }
+                )
 
             email_payload = json.loads(str(row["email_payload_json"]))
             conn.execute(

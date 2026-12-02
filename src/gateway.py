@@ -12,7 +12,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.approvals import ApprovalDecisionRequest, ApprovalService
-from src.audit import AuditLogger
+from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger
 from src.auth import AuthorizationError, authorize_tool_call
 from src.config import GatewayConfig
 from src.db import get_connection, init_db, transaction
@@ -23,7 +23,7 @@ from src.idempotency import (
     get_idempotency_record,
     save_idempotency_record,
 )
-from src.policy import GatewayPolicy, RolePolicy, load_policy
+from src.policy import GatewayPolicy, PolicyValidationError, RolePolicy, load_policy
 from src.tools.email import create_pending_email_approval, validate_send_email_arguments
 from src.tools.read_doc import (
     DocNotFoundError,
@@ -116,6 +116,17 @@ class GatewayService:
             placeholder=policy.read_doc.redacted_placeholder,
         )
 
+    def _build_read_only_audit_logger(self) -> AuditLogger:
+        try:
+            return self._build_audit_logger(load_policy(self.config.policy_path))
+        except PolicyValidationError:
+            return AuditLogger(
+                self.config.audit_log_path,
+                secret_values=(self.config.host_token,),
+                redact_patterns=(DEFAULT_CANARY_PATTERN,),
+                placeholder="[REDACTED]",
+            )
+
     def _error_response(
         self,
         audit: AuditLogger,
@@ -138,7 +149,7 @@ class GatewayService:
             reason=error_code,
             details={"detail": detail, "arguments": request.arguments},
         )
-        return http_status, {
+        payload = {
             "request_id": request_id,
             "session_id": request.session_id,
             "role": request.role,
@@ -150,6 +161,7 @@ class GatewayService:
             "reason": error_code,
             "detail": detail,
         }
+        return http_status, audit.sanitize(payload)
 
     def _build_success_response(
         self,
@@ -205,11 +217,12 @@ class GatewayService:
 
     def _step1_and_2_check_and_deduct_budget(
         self,
-        role_policy: RolePolicy,
+        role_policy: RolePolicy | None,
         request: ToolInvokeRequest,
     ) -> None:
         """Steps 1 & 2: atomically check session budget limit (429) and deduct 1 unit."""
         now = datetime.now(UTC).isoformat()
+        expected_role: str | None = None
         with transaction(self.config.db_path) as conn:
             row = conn.execute(
                 "SELECT role, budget_limit, budget_used FROM sessions WHERE session_id = ?;",
@@ -217,6 +230,10 @@ class GatewayService:
             ).fetchone()
 
             if row is None:
+                # Preserve compatibility: unregistered roles cannot create new session rows.
+                if role_policy is None:
+                    return
+                expected_role = request.role
                 budget_limit = role_policy.budget_limit
                 budget_used = 0
                 conn.execute(
@@ -228,12 +245,7 @@ class GatewayService:
                     (request.session_id, request.role, budget_limit, now, now),
                 )
             else:
-                if row["role"] != request.role:
-                    raise SessionRoleMismatchError(
-                        request.session_id,
-                        expected_role=str(row["role"]),
-                        actual_role=request.role,
-                    )
+                expected_role = str(row["role"])
                 budget_limit = int(row["budget_limit"])
                 budget_used = int(row["budget_used"])
 
@@ -252,6 +264,14 @@ class GatewayService:
             )
             if cursor.rowcount != 1:
                 raise BudgetExceededError(request.session_id, budget_used, budget_limit)
+
+        # Reject role mismatch only after committing budget deduction for the existing session.
+        if role_policy is not None and expected_role != request.role:
+            raise SessionRoleMismatchError(
+                request.session_id,
+                expected_role=expected_role,
+                actual_role=request.role,
+            )
 
     def _step3_authorize_and_validate_path(
         self,
@@ -381,10 +401,13 @@ class GatewayService:
             conn.close()
 
         if row is None:
-            return 404, {
-                "error_code": "SESSION_NOT_FOUND",
-                "detail": f"session {session_id!r} not found",
-            }
+            audit = self._build_read_only_audit_logger()
+            return 404, audit.sanitize(
+                {
+                    "error_code": "SESSION_NOT_FOUND",
+                    "detail": f"session {session_id!r} not found",
+                }
+            )
 
         budget_limit = int(row["budget_limit"])
         budget_used = int(row["budget_used"])
@@ -404,31 +427,30 @@ class GatewayService:
         policy = load_policy(self.config.policy_path)
         audit = self._build_audit_logger(policy)
 
-        # Unregistered roles cannot create session budget rows; let step 3 deny cleanly with 403.
+        # Steps 1 & 2: existing sessions always consume budget before role mismatch/unregistered denial.
         role_policy = policy.roles.get(request.role)  # type: ignore[arg-type]
-        if role_policy is not None:
-            try:
-                self._step1_and_2_check_and_deduct_budget(role_policy, request)
-            except BudgetExceededError as exc:
-                return self._error_response(
-                    audit,
-                    request_id=request_id,
-                    request=request,
-                    policy_version=policy.policy_version,
-                    http_status=429,
-                    error_code=exc.error_code,
-                    detail=exc.reason,
-                )
-            except SessionRoleMismatchError as exc:
-                return self._error_response(
-                    audit,
-                    request_id=request_id,
-                    request=request,
-                    policy_version=policy.policy_version,
-                    http_status=403,
-                    error_code=exc.error_code,
-                    detail=exc.reason,
-                )
+        try:
+            self._step1_and_2_check_and_deduct_budget(role_policy, request)
+        except BudgetExceededError as exc:
+            return self._error_response(
+                audit,
+                request_id=request_id,
+                request=request,
+                policy_version=policy.policy_version,
+                http_status=429,
+                error_code=exc.error_code,
+                detail=exc.reason,
+            )
+        except SessionRoleMismatchError as exc:
+            return self._error_response(
+                audit,
+                request_id=request_id,
+                request=request,
+                policy_version=policy.policy_version,
+                http_status=403,
+                error_code=exc.error_code,
+                detail=exc.reason,
+            )
 
         # Step 3: role & path authorization (runs after step 2 so 403 consumes budget).
         try:
