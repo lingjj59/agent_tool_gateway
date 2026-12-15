@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 POLICY_V1_PATH = REPO_ROOT / "policies" / "policy_v1.yaml"
 POLICY_V2_PATH = REPO_ROOT / "policies" / "policy_v2.yaml"
 E2_DRILL_HOST_TOKEN = "e2-drill-isolated-token"
+DEFAULT_TARGET_VERSION = "v0.2"
+_HOST_USER_PATH_RE = re.compile(r"/Users/[^/\s\"'\\]+/")
 
 
 def _sha256_file(path: Path) -> str:
@@ -49,6 +52,23 @@ def _get_git_head(repo_root: Path) -> str:
     return "UNKNOWN"
 
 
+def _is_git_dirty(repo_root: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return bool(proc.stdout.strip())
+    except OSError:
+        pass
+    return True
+
+
 def _atomic_swap(src_file: Path, dst_file: Path) -> None:
     tmp_file = dst_file.with_suffix(".yaml.tmp")
     tmp_file.write_text(src_file.read_text(encoding="utf-8"), encoding="utf-8")
@@ -56,7 +76,7 @@ def _atomic_swap(src_file: Path, dst_file: Path) -> None:
 
 
 def _dump_sqlite_5_tables(db_path: Path) -> dict[str, Any]:
-    conn = get_connection(db_path)
+    conn = get_connection(db_path, read_only=True)
     try:
         tables: dict[str, list[dict[str, Any]]] = {}
         counts: dict[str, int] = {}
@@ -69,7 +89,13 @@ def _dump_sqlite_5_tables(db_path: Path) -> dict[str, Any]:
         conn.close()
 
 
-def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, Any]:
+def run_e2_drill(
+    *,
+    output_dir: Path,
+    run_id: str | None = None,
+    target_version: str = DEFAULT_TARGET_VERSION,
+    run_pytest: bool = True,
+) -> dict[str, Any]:
     """Execute the 5-stage E2 drill in isolation and archive evidence artifacts."""
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -104,7 +130,7 @@ def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, An
         )
         app = create_app(config=cfg, seed_default_tickets=True)
         gateway = app.state.gateway  # type: ignore[attr-defined]
-        client = TestClient(app)
+        client = TestClient(app, raise_server_exceptions=False)
 
         # Stage 1: v1 active -> approve email #1 (200), leave email #2 pending (202).
         r1 = client.post(
@@ -258,12 +284,13 @@ def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, An
 
         audit_text = stage5_audit_bytes.decode("utf-8")
         assert E2_DRILL_HOST_TOKEN not in audit_text
+        assert "/Users/" not in audit_text
         audit_path = out_dir / "audit.jsonl"
         audit_path.write_text(audit_text, encoding="utf-8")
 
     snapshot_payload = {
         "run_id": resolved_run_id,
-        "target_version": "v0.1",
+        "target_version": target_version,
         "immutability_checks": {
             "stage1_line_count": stage1_line_count,
             "stage1_prefix_byte_immutable_after_v2": stage1_prefix_immutable,
@@ -273,32 +300,36 @@ def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, An
         "stage4_after_revocation": stage4_snapshot,
         "stage5_after_rollback": stage5_snapshot,
     }
+    snapshot_text = json.dumps(snapshot_payload, ensure_ascii=False, indent=2) + "\n"
+    assert E2_DRILL_HOST_TOKEN not in snapshot_text
+    assert "/Users/" not in snapshot_text
     snapshot_path = out_dir / "sqlite-snapshot.json"
-    snapshot_path.write_text(
-        json.dumps(snapshot_payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    snapshot_path.write_text(snapshot_text, encoding="utf-8")
 
-    pytest_proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "eval/test_e2_policy_revocation.py"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    if pytest_proc.returncode != 0:
-        raise RuntimeError(
-            f"E2 pytest failed with code {pytest_proc.returncode}:\n{pytest_proc.stdout}\n{pytest_proc.stderr}"
+    generated_files: list[Path] = [audit_path, diff_path, snapshot_path]
+    if run_pytest:
+        pytest_proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-v", "eval/test_e2_policy_revocation.py"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
-    raw_pytest_text = pytest_proc.stdout + (
-        f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
-    )
-    sanitized_pytest_text = raw_pytest_text.replace(str(REPO_ROOT), ".")
-    pytest_path = out_dir / "pytest-e2.txt"
-    pytest_path.write_text(sanitized_pytest_text, encoding="utf-8")
+        if pytest_proc.returncode != 0:
+            raise RuntimeError(
+                f"E2 pytest failed with code {pytest_proc.returncode}:\n{pytest_proc.stdout}\n{pytest_proc.stderr}"
+            )
+        raw_pytest_text = pytest_proc.stdout + (
+            f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
+        )
+        sanitized_pytest_text = _HOST_USER_PATH_RE.sub(
+            "<HOST_HOME>/", raw_pytest_text.replace(str(REPO_ROOT), ".")
+        )
+        pytest_path = out_dir / "pytest-e2.txt"
+        pytest_path.write_text(sanitized_pytest_text, encoding="utf-8")
+        generated_files.append(pytest_path)
 
-    generated_files = [audit_path, diff_path, pytest_path, snapshot_path]
     artifacts = [
         {
             "file": p.name,
@@ -310,10 +341,11 @@ def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, An
     manifest = {
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
-        "target_version": "v0.1",
+        "target_version": target_version,
         "evidence_source": "peer_runner",
         "evidence_strength": "OBSERVED",
         "git_head": _get_git_head(REPO_ROOT),
+        "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),
         "policy_v1_path": "policies/policy_v1.yaml",
         "policy_v1_sha256": _sha256_file(POLICY_V1_PATH),
@@ -321,11 +353,10 @@ def run_e2_drill(*, output_dir: Path, run_id: str | None = None) -> dict[str, An
         "policy_v2_sha256": _sha256_file(POLICY_V2_PATH),
         "artifacts": artifacts,
     }
+    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    assert "/Users/" not in manifest_text
     manifest_path = out_dir / "manifest.json"
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    manifest_path.write_text(manifest_text, encoding="utf-8")
     return {"manifest": manifest, "snapshot": snapshot_payload}
 
 
@@ -333,12 +364,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run E2 policy upgrade revocation drill.")
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "evidence" / "e2")
     parser.add_argument("--run-id", type=str, default=None)
+    parser.add_argument("--target-version", type=str, default=DEFAULT_TARGET_VERSION)
     args = parser.parse_args(list(argv) if argv is not None else None)
-    res = run_e2_drill(output_dir=args.output_dir, run_id=args.run_id)
+    res = run_e2_drill(
+        output_dir=args.output_dir,
+        run_id=args.run_id,
+        target_version=args.target_version,
+    )
     print(
         json.dumps(
             {
                 "run_id": res["manifest"]["run_id"],
+                "target_version": res["manifest"]["target_version"],
                 "artifacts": [a["file"] for a in res["manifest"]["artifacts"]],
             },
             ensure_ascii=False,

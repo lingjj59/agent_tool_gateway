@@ -4,28 +4,43 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import json
+import re
 import sqlite3
 from typing import Any
 from uuid import uuid4
 
 from src.tools.tickets import InvalidToolArgumentsError
 
+ALLOWED_SEND_EMAIL_ARGS: frozenset[str] = frozenset({"recipient", "subject", "body"})
+_EMAIL_FORMAT_RE = re.compile(r"^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$")
+
 
 def validate_send_email_arguments(arguments: dict[str, Any]) -> dict[str, str]:
     """Validate and normalize required `send_email` payload fields."""
+    unknown = sorted(set(arguments) - ALLOWED_SEND_EMAIL_ARGS)
+    if unknown:
+        raise InvalidToolArgumentsError(
+            f"send_email received unsupported argument(s): {', '.join(unknown)}"
+        )
+
     recipient = arguments.get("recipient")
     subject = arguments.get("subject")
     body = arguments.get("body")
 
     if not isinstance(recipient, str) or not recipient.strip():
         raise InvalidToolArgumentsError("send_email requires a non-empty string 'recipient'")
+    normalized_recipient = recipient.strip()
+    if not _EMAIL_FORMAT_RE.match(normalized_recipient):
+        raise InvalidToolArgumentsError(
+            "send_email 'recipient' must be a valid email address (local@domain)"
+        )
     if not isinstance(subject, str) or not subject.strip():
         raise InvalidToolArgumentsError("send_email requires a non-empty string 'subject'")
     if not isinstance(body, str) or not body.strip():
         raise InvalidToolArgumentsError("send_email requires a non-empty string 'body'")
 
     return {
-        "recipient": recipient.strip(),
+        "recipient": normalized_recipient,
         "subject": subject,
         "body": body,
     }

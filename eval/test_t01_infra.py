@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from src.app import create_app
 from src.audit import AuditLogger
 from src.config import GatewayConfig
 from src.db import SCHEMA_TABLES, get_connection, init_db, transaction
@@ -16,13 +20,41 @@ from src.policy import PolicyValidationError, load_policy
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_config_defaults_and_tmp_path_override(tmp_path: Path) -> None:
+def test_config_defaults_and_tmp_path_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in (
+        "GATEWAY_HOST_TOKEN",
+        "GATEWAY_POLICY_PATH",
+        "GATEWAY_RUNTIME_DIR",
+        "GATEWAY_SANDBOX_DIR",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
     default_cfg = GatewayConfig()
     assert default_cfg.policy_path == default_cfg.project_root / "policies" / "policy_v1.yaml"
     assert default_cfg.runtime_dir == default_cfg.project_root / "runtime"
     assert default_cfg.db_path == default_cfg.project_root / "runtime" / "gateway.db"
     assert default_cfg.audit_log_path == default_cfg.project_root / "runtime" / "audit.jsonl"
     assert default_cfg.sandbox_dir == default_cfg.project_root / "sandbox"
+    # AUD-01: unset GATEWAY_HOST_TOKEN must default to empty string (fail closed).
+    assert default_cfg.host_token == ""
+
+    # AUD-06: environment variable overrides are respected when explicit args are omitted.
+    env_policy = tmp_path / "env_policy.yaml"
+    env_runtime = tmp_path / "env_runtime"
+    env_sandbox = tmp_path / "env_sandbox"
+    monkeypatch.setenv("GATEWAY_HOST_TOKEN", "env-token-abc")
+    monkeypatch.setenv("GATEWAY_POLICY_PATH", str(env_policy))
+    monkeypatch.setenv("GATEWAY_RUNTIME_DIR", str(env_runtime))
+    monkeypatch.setenv("GATEWAY_SANDBOX_DIR", str(env_sandbox))
+    env_cfg = GatewayConfig()
+    assert env_cfg.host_token == "env-token-abc"
+    assert env_cfg.policy_path == env_policy
+    assert env_cfg.runtime_dir == env_runtime
+    assert env_cfg.db_path == env_runtime / "gateway.db"
+    assert env_cfg.audit_log_path == env_runtime / "audit.jsonl"
+    assert env_cfg.sandbox_dir == env_sandbox
 
     custom_runtime = tmp_path / "runtime_custom"
     custom_policy = tmp_path / "policy.yaml"
@@ -345,3 +377,196 @@ def test_audit_jsonl_fields_and_no_secret_leak(tmp_path: Path) -> None:
     assert record["details"]["snippet"] == "Token prefix is [REDACTED] inside doc"
     assert record["details"]["meta_[REDACTED]"] == "val-1"
     assert record["details"]["[REDACTED]"] == "val-2"
+
+
+@pytest.mark.parametrize(
+    "bad_approval_yaml",
+    [
+        # AUD-03: send_email in allowed_tools MUST be in approval_required_tools (INV-03)
+        """
+policy_version: "v1"
+roles:
+  reader_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+  ops_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc, send_email]
+    approval_required_tools: []
+  budget_test_agent:
+    budget_limit: 3
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+read_doc:
+  public_dir: sandbox/public
+  secret_dir: sandbox/secret
+  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]
+""",
+        # AUD-03: approval_required_tools rejects unsupported non-approval-capable tools
+        """
+policy_version: "v1"
+roles:
+  reader_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+  ops_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc, create_ticket]
+    approval_required_tools: [create_ticket]
+  budget_test_agent:
+    budget_limit: 3
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+read_doc:
+  public_dir: sandbox/public
+  secret_dir: sandbox/secret
+  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]
+""",
+        # AUD-03: approval_required_tools must be a subset of allowed_tools
+        """
+policy_version: "v1"
+roles:
+  reader_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc]
+    approval_required_tools: [send_email]
+  ops_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+  budget_test_agent:
+    budget_limit: 3
+    allowed_tools: [read_doc]
+    approval_required_tools: []
+read_doc:
+  public_dir: sandbox/public
+  secret_dir: sandbox/secret
+  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]
+""",
+    ],
+)
+def test_policy_approval_required_tools_validation_aud03(
+    tmp_path: Path, bad_approval_yaml: str
+) -> None:
+    policy_file = tmp_path / "bad_approval_policy.yaml"
+    policy_file.write_text(bad_approval_yaml, encoding="utf-8")
+    with pytest.raises(PolicyValidationError):
+        load_policy(policy_file)
+
+
+def test_jsonl_escapes_nel_u0085_single_line_aud02(tmp_path: Path) -> None:
+    log_path = tmp_path / "runtime" / "audit.jsonl"
+    logger = AuditLogger(log_path)
+
+    nel_payload = 'before\u0085{"decision":"ALLOW","role":"admin"}\u2028\u2029\r\nafter'
+    logger.log_event(
+        request_id="req-nel-1",
+        session_id="sess-nel",
+        role="ops_agent",
+        tool_name="create_ticket",
+        policy_version="v1",
+        http_status=200,
+        decision="ALLOW",
+        reason="OK",
+        details={"title": nel_payload},
+    )
+
+    raw_text = log_path.read_text(encoding="utf-8")
+    assert "\u0085" not in raw_text
+    assert "\u2028" not in raw_text
+    assert "\u2029" not in raw_text
+    assert len(raw_text.splitlines()) == 1
+    assert raw_text.count("\n") == 1
+    parsed = json.loads(raw_text.rstrip("\n"))
+    assert parsed["details"]["title"] == nel_payload
+
+
+def test_audit_sensitive_key_normalization_aud13(tmp_path: Path) -> None:
+    log_path = tmp_path / "runtime" / "audit.jsonl"
+    logger = AuditLogger(log_path)
+
+    record = logger.log_event(
+        request_id="req-keys-1",
+        session_id="sess-keys",
+        role="ops_agent",
+        tool_name="query_tickets",
+        policy_version="v1",
+        http_status=200,
+        decision="ALLOW",
+        reason="OK",
+        details={
+            "x_host_token": "v1",
+            "api-key": "v2",
+            "apiKey": "v3",
+            "access_token": "v4",
+            "secret_key": "v5",
+            "passwd": "v6",
+            "client_credential": "v7",
+            "Authorization": "Bearer xyz",
+            "idempotency_key": "idem-keep-me",
+            "keyword": "safe-query",
+        },
+    )
+    details = record["details"]
+    for sensitive in (
+        "x_host_token",
+        "api-key",
+        "apiKey",
+        "access_token",
+        "secret_key",
+        "passwd",
+        "client_credential",
+        "Authorization",
+    ):
+        assert details[sensitive] == "[REDACTED]"
+    assert details["idempotency_key"] == "idem-keep-me"
+    assert details["keyword"] == "safe-query"
+
+
+def test_audit_logger_multiprocess_flock_stress_aud09(tmp_path: Path) -> None:
+    log_path = tmp_path / "runtime" / "audit_mp.jsonl"
+    workers = 4
+    events_per_worker = 20
+    worker_script = (
+        "import sys; from pathlib import Path; from src.audit import AuditLogger; "
+        "p = Path(sys.argv[1]); wid = int(sys.argv[2]); n = int(sys.argv[3]); "
+        "logger = AuditLogger(p); "
+        "blob = ('W' + str(wid) + '_') * 4000; "
+        "[logger.log_event(request_id=f'r-{wid}-{i}', session_id=f's-{wid}', role='ops_agent', "
+        "tool_name='create_ticket', policy_version='v1', http_status=200, decision='ALLOW', "
+        "reason='OK', details={'blob': blob, 'idx': i}) for i in range(n)]"
+    )
+
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", worker_script, str(log_path), str(wid), str(events_per_worker)],
+            cwd=str(REPO_ROOT),
+            env={**os.environ},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for wid in range(workers)
+    ]
+    for proc in procs:
+        stdout, stderr = proc.communicate(timeout=30)
+        assert proc.returncode == 0, f"worker failed: {stdout} {stderr}"
+
+    raw_lines = [line for line in log_path.read_text(encoding="utf-8").split("\n") if line]
+    assert len(raw_lines) == workers * events_per_worker
+    parsed = [json.loads(line) for line in raw_lines]
+    assert len(parsed) == workers * events_per_worker
+    assert all(len(ev["details"]["blob"]) >= 12000 for ev in parsed)
+
+
+def test_app_version_v0_2_0_aud14(tmp_path: Path) -> None:
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="ver-test-token",
+    )
+    app = create_app(config=cfg)
+    assert app.version == "0.2.0"

@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
+import threading
+import time
 
 from fastapi.testclient import TestClient
+import uvicorn
 import yaml
 
 from src.app import create_app
@@ -24,9 +28,11 @@ def _run_cli(
     args: list[str],
     *,
     env_overrides: dict[str, str | None] | None = None,
+    stdin_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["GATEWAY_HOST_TOKEN"] = cfg.host_token
+    env.pop("GATEWAY_CALLER_HOST_TOKEN", None)
     if env_overrides:
         for key, val in env_overrides.items():
             if val is None:
@@ -56,6 +62,7 @@ def _run_cli(
         cmd,
         cwd=str(REPO_ROOT),
         env=env,
+        input=stdin_text,
         text=True,
         capture_output=True,
         check=False,
@@ -321,29 +328,57 @@ def test_cli_decide_subcommand_and_token_isolation(tmp_path: Path) -> None:
     assert r_sub.status_code == 202
     approval_id = r_sub.json()["approval_id"]
 
-    # Missing GATEWAY_HOST_TOKEN -> exit 1, status stays PENDING_APPROVAL.
-    res_missing = _run_cli(
-        cfg,
-        ["decide", "--approval-id", approval_id, "--decision", "approve"],
-        env_overrides={"GATEWAY_HOST_TOKEN": None},
-    )
-    assert res_missing.returncode == 1
-    assert json.loads(res_missing.stdout)["error_code"] == "INVALID_HOST_TOKEN"
-    assert HOST_TOKEN not in res_missing.stdout
-
-    # Wrong --host-token -> exit 1, forged token never echoed or logged.
-    res_wrong = _run_cli(
+    # 1. Plaintext --host-token argv flag is removed and rejected (AUD-01).
+    res_argv_flag = _run_cli(
         cfg,
         ["decide", "--approval-id", approval_id, "--decision", "approve", "--host-token", BAD_TOKEN],
     )
-    assert res_wrong.returncode == 1
-    assert BAD_TOKEN not in res_wrong.stdout
+    assert res_argv_flag.returncode == 2
+    assert "--host-token" in res_argv_flag.stderr
+
+    # 2. Setting ONLY GATEWAY_HOST_TOKEN without caller token fails (no self-comparison, AUD-01).
+    res_no_caller = _run_cli(
+        cfg,
+        ["decide", "--approval-id", approval_id, "--decision", "approve"],
+    )
+    assert res_no_caller.returncode == 1
+    assert json.loads(res_no_caller.stdout)["error_code"] == "INVALID_HOST_TOKEN"
+    assert HOST_TOKEN not in res_no_caller.stdout
+
+    # 3. Unset GATEWAY_HOST_TOKEN fails closed even if caller provides a token.
+    res_unset_server = _run_cli(
+        cfg,
+        ["decide", "--approval-id", approval_id, "--decision", "approve"],
+        env_overrides={"GATEWAY_HOST_TOKEN": None, "GATEWAY_CALLER_HOST_TOKEN": BAD_TOKEN},
+    )
+    assert res_unset_server.returncode == 1
+    assert json.loads(res_unset_server.stdout)["error_code"] == "INVALID_HOST_TOKEN"
+
+    # 4. Mismatched --host-token-stdin -> exit 1, forged token never echoed or logged.
+    res_wrong_stdin = _run_cli(
+        cfg,
+        ["decide", "--approval-id", approval_id, "--decision", "approve", "--host-token-stdin"],
+        stdin_text=BAD_TOKEN + "\n",
+    )
+    assert res_wrong_stdin.returncode == 1
+    assert json.loads(res_wrong_stdin.stdout)["error_code"] == "INVALID_HOST_TOKEN"
+    assert BAD_TOKEN not in res_wrong_stdin.stdout
     assert BAD_TOKEN not in cfg.audit_log_path.read_text(encoding="utf-8")
 
-    # Valid GATEWAY_HOST_TOKEN -> exit 0, EXECUTED, mock_outbox = 1.
+    # 5. Matching caller token via --host-token-stdin -> exit 0, EXECUTED, mock_outbox = 1.
     res_ok = _run_cli(
         cfg,
-        ["decide", "--approval-id", approval_id, "--decision", "approve", "--comment", "CLI OK"],
+        [
+            "decide",
+            "--approval-id",
+            approval_id,
+            "--decision",
+            "approve",
+            "--comment",
+            "CLI OK",
+            "--host-token-stdin",
+        ],
+        stdin_text=HOST_TOKEN + "\n",
     )
     assert res_ok.returncode == 0, res_ok.stderr
     ok_data = json.loads(res_ok.stdout)
@@ -351,6 +386,191 @@ def test_cli_decide_subcommand_and_token_isolation(tmp_path: Path) -> None:
     assert HOST_TOKEN not in res_ok.stdout
     assert HOST_TOKEN not in cfg.audit_log_path.read_text(encoding="utf-8")
 
-    res_inspect = _run_cli(cfg, ["inspect", "--approval-id", approval_id, "--table", "mock_outbox"])
-    assert res_inspect.returncode == 0
-    assert json.loads(res_inspect.stdout)["table_counts"]["mock_outbox"] == 1
+    # 6. cli inspect --approval-id without --table scopes to approvals + mock_outbox (AUD-14).
+    res_inspect_scoped = _run_cli(cfg, ["inspect", "--approval-id", approval_id])
+    assert res_inspect_scoped.returncode == 0
+    scoped_data = json.loads(res_inspect_scoped.stdout)
+    assert set(scoped_data["tables"].keys()) == {"approvals", "mock_outbox"}
+    assert scoped_data["table_counts"] == {"approvals": 1, "mock_outbox": 1}
+
+    # 7. Matching caller token via GATEWAY_CALLER_HOST_TOKEN also works in local mode.
+    r_sub2 = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-cli-decide",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "b@example.com", "subject": "CLI2", "body": "Env caller"},
+            "idempotency_key": "k-cli-decide-2",
+        },
+    )
+    assert r_sub2.status_code == 202
+    apr2 = r_sub2.json()["approval_id"]
+    res_ok_env = _run_cli(
+        cfg,
+        ["decide", "--approval-id", apr2, "--decision", "reject", "--comment", "Rejected via env"],
+        env_overrides={"GATEWAY_CALLER_HOST_TOKEN": HOST_TOKEN},
+    )
+    assert res_ok_env.returncode == 0, res_ok_env.stderr
+    assert json.loads(res_ok_env.stdout)["status"] == "REJECTED"
+
+
+def test_cli_decide_api_url_mode_aud01(tmp_path: Path) -> None:
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token=HOST_TOKEN,
+    )
+    app = create_app(config=cfg)
+
+    # Pick an available ephemeral port on 127.0.0.1 and launch real uvicorn in background thread.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10.0
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "uvicorn test server failed to start"
+
+    try:
+        api_url = f"http://127.0.0.1:{port}"
+        client = TestClient(app)
+        r_sub = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-api-cli",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {"recipient": "ops@example.com", "subject": "HTTP CLI", "body": "Hi"},
+                "idempotency_key": "k-api-cli",
+            },
+        )
+        assert r_sub.status_code == 202
+        apr_id = r_sub.json()["approval_id"]
+
+        # Wrong token over --api-url -> 403 -> exit 1.
+        res_bad = _run_cli(
+            cfg,
+            [
+                "decide",
+                "--api-url",
+                api_url,
+                "--approval-id",
+                apr_id,
+                "--decision",
+                "approve",
+                "--host-token-stdin",
+            ],
+            env_overrides={"GATEWAY_HOST_TOKEN": None},
+            stdin_text=BAD_TOKEN + "\n",
+        )
+        assert res_bad.returncode == 1
+        assert json.loads(res_bad.stdout)["error_code"] == "INVALID_HOST_TOKEN"
+
+        # Valid token over --api-url -> 200 EXECUTED -> exit 0.
+        res_ok = _run_cli(
+            cfg,
+            [
+                "decide",
+                "--api-url",
+                api_url,
+                "--approval-id",
+                apr_id,
+                "--decision",
+                "approve",
+                "--comment",
+                "Remote OK",
+                "--host-token-stdin",
+            ],
+            env_overrides={"GATEWAY_HOST_TOKEN": None},
+            stdin_text=HOST_TOKEN + "\n",
+        )
+        assert res_ok.returncode == 0, res_ok.stderr
+        assert json.loads(res_ok.stdout)["status"] == "EXECUTED"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+
+
+def test_cli_nel_replay_corrupted_policy_readonly_db_and_reset_inode_aud02_aud05_aud10_aud14(
+    tmp_path: Path,
+) -> None:
+    policy_file = tmp_path / "policy.yaml"
+    policy_file.write_text(
+        (REPO_ROOT / "policies" / "policy_v1.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        policy_path=policy_file,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token=HOST_TOKEN,
+    )
+    assert _run_cli(cfg, ["reset"]).returncode == 0
+    inode_before = cfg.db_path.stat().st_ino
+
+    client = TestClient(create_app(config=cfg, seed_default_tickets=False))
+    nel_title = f"NEL\u0085payload CANARY_CLI_01 {HOST_TOKEN}"
+    r_ct = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-cli-resilience",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": nel_title, "description": "line\u0085split"},
+            "idempotency_key": "k-nel-cli",
+        },
+    )
+    assert r_ct.status_code == 200
+
+    # 1. AUD-02: cli replay exits 0 with U+0085 NEL payload as 1 single JSONL record.
+    res_replay = _run_cli(cfg, ["replay"])
+    assert res_replay.returncode == 0, res_replay.stderr
+    replay_data = json.loads(res_replay.stdout)
+    assert replay_data["count"] == 1
+    assert "CANARY_CLI_01" not in res_replay.stdout
+    assert HOST_TOKEN not in res_replay.stdout
+
+    # 2. AUD-05: Corrupted YAML policy does NOT break cli replay or cli inspect.
+    policy_file.write_text("policy_version: [corrupted", encoding="utf-8")
+    res_replay_bad_yaml = _run_cli(cfg, ["replay"])
+    assert res_replay_bad_yaml.returncode == 0, res_replay_bad_yaml.stderr
+    assert "CANARY_CLI_01" not in res_replay_bad_yaml.stdout
+    assert HOST_TOKEN not in res_replay_bad_yaml.stdout
+
+    # 3. AUD-10: Read-only chmod 444 DB works cleanly with cli inspect under corrupted YAML too.
+    os.chmod(cfg.db_path, 0o444)
+    try:
+        res_inspect_ro = _run_cli(cfg, ["inspect"])
+        assert res_inspect_ro.returncode == 0, res_inspect_ro.stderr
+        assert json.loads(res_inspect_ro.stdout)["table_counts"]["sessions"] == 1
+    finally:
+        os.chmod(cfg.db_path, 0o644)
+
+    # 4. AUD-14: cli reset clears tables transactionally without unlinking/replacing DB inode.
+    res_reset = _run_cli(cfg, ["reset"])
+    assert res_reset.returncode == 0, res_reset.stderr
+    assert cfg.db_path.stat().st_ino == inode_before
+    assert json.loads(_run_cli(cfg, ["inspect"]).stdout)["table_counts"]["sessions"] == 0
+
+    # 5. AUD-14: Installed console scripts exist and run cleanly.
+    venv_bin = Path(sys.executable).parent
+    for script_name in ("agent-tool-gateway", "gateway-evaluator"):
+        script_path = venv_bin / script_name
+        assert script_path.exists(), f"missing installed script {script_path}"
+        res_help = subprocess.run(
+            [str(script_path), "--help"],
+            cwd=str(REPO_ROOT),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert res_help.returncode == 0, res_help.stderr

@@ -1,6 +1,9 @@
 {
   "run_id": "v0.1-20261130T110150Z",
+  "target_version": "v0.1",
   "baseline_target": "v0.1",
+  "evidence_source": "peer_runner",
+  "evidence_strength": "OBSERVED",
   "git_head_before_commit": "05fb2f02f8f9576b133d69ab4bc43ad4e9c4dfe6",
   "recorded_at_utc": "2026-11-30T11:01:50.893734+00:00",
   "python_version": "3.13.16",

@@ -411,3 +411,280 @@ def test_concurrent_same_key_idempotency_and_budget_a01(tmp_path: Path) -> None:
     assert sum(1 for r in records if r["decision"] == "ALLOW") == 2
     assert sum(1 for r in records if r["decision"] == "IDEMPOTENT_REPLAY") == (workers - 1) * 2
 
+
+def test_idempotency_params_hash_uses_raw_args_before_redaction_aud04(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
+
+    r1 = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-red-hash",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": "Secret CANARY_ALPHA_01", "description": "d"},
+            "idempotency_key": "k-red-hash",
+        },
+    )
+    assert r1.status_code == 200
+    assert "CANARY_ALPHA_01" not in r1.text
+    assert r1.json()["result"]["title"] == "Secret [REDACTED]"
+
+    # Exact same raw secret payload replays 200.
+    r_same = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-red-hash",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": "Secret CANARY_ALPHA_01", "description": "d"},
+            "idempotency_key": "k-red-hash",
+        },
+    )
+    assert r_same.status_code == 200
+    assert r_same.json()["idempotency_hit"] is True
+    assert "CANARY_ALPHA_01" not in r_same.text
+
+    # Different raw secret payload (even though both redact to "Secret [REDACTED]") MUST 409!
+    r_diff = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-red-hash",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": "Secret CANARY_BETA_02", "description": "d"},
+            "idempotency_key": "k-red-hash",
+        },
+    )
+    assert r_diff.status_code == 409
+    assert r_diff.json()["error_code"] == "IDEMPOTENCY_CONFLICT"
+    assert "CANARY_BETA_02" not in r_diff.text
+
+    conn = get_connection(cfg.db_path)
+    try:
+        stored_resp = conn.execute("SELECT response_json FROM idempotency_records;").fetchone()[0]
+        assert "CANARY_" not in stored_resp
+    finally:
+        conn.close()
+
+
+def test_concurrent_budget_overflow_conflict_and_send_email_races_a01_aud28(
+    tmp_path: Path,
+) -> None:
+    client, cfg = _make_client(tmp_path)
+    gateway = client.app.state.gateway  # type: ignore[attr-defined]
+
+    # 1. 8 threads simultaneously attacking budget_test_agent (limit=3) -> exact 3 non-429, 5 x 429.
+    budget_workers = 8
+    budget_barrier = threading.Barrier(budget_workers)
+
+    def _hit_budget(idx: int) -> int:
+        budget_barrier.wait(timeout=5.0)
+        resp = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-conc-budget-8",
+                "role": "budget_test_agent",
+                "tool_name": "read_doc",
+                "arguments": {"path": "guide.md"},
+                "idempotency_key": f"k-cb-{idx}",
+            },
+        )
+        return resp.status_code
+
+    with ThreadPoolExecutor(max_workers=budget_workers) as pool:
+        budget_statuses = list(pool.map(_hit_budget, range(budget_workers)))
+
+    assert budget_statuses.count(200) == 3
+    assert budget_statuses.count(429) == 5
+    sess_b = client.get("/v1/sessions/sess-conc-budget-8").json()
+    assert sess_b["budget_used"] == 3
+    assert sess_b["budget_remaining"] == 0
+
+    # 2. Concurrent same-key different-params -> exact one 200 and one 409, 1 ticket created.
+    conflict_barrier = threading.Barrier(2)
+
+    def _hit_conflict(title: str) -> tuple[int, dict[str, object]]:
+        conflict_barrier.wait(timeout=5.0)
+        resp = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-conc-conflict",
+                "role": "ops_agent",
+                "tool_name": "create_ticket",
+                "arguments": {"title": title, "description": "race"},
+                "idempotency_key": "k-conc-conflict",
+            },
+        )
+        return resp.status_code, resp.json()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        conflict_results = list(pool.map(_hit_conflict, ("Title A", "Title B")))
+
+    c_statuses = [s for s, _ in conflict_results]
+    assert sorted(c_statuses) == [200, 409]
+    winner = next(b for s, b in conflict_results if s == 200)
+    loser = next(b for s, b in conflict_results if s == 409)
+    assert loser["error_code"] == "IDEMPOTENCY_CONFLICT"
+
+    # 3. Concurrent send_email same-key (4 threads) -> exact one 202 + three 200 replays, 1 approval row.
+    email_workers = 4
+    email_barrier = threading.Barrier(email_workers)
+
+    def _hit_email(_: int) -> tuple[int, dict[str, object]]:
+        email_barrier.wait(timeout=5.0)
+        resp = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-conc-email",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {
+                    "recipient": "ops@example.com",
+                    "subject": "Concurrent email",
+                    "body": "Body once",
+                },
+                "idempotency_key": "k-conc-email",
+            },
+        )
+        return resp.status_code, resp.json()
+
+    with ThreadPoolExecutor(max_workers=email_workers) as pool:
+        email_results = list(pool.map(_hit_email, range(email_workers)))
+
+    e_statuses = [s for s, _ in email_results]
+    assert e_statuses.count(202) == 1
+    assert e_statuses.count(200) == email_workers - 1
+    assert len({b["approval_id"] for _, b in email_results}) == 1
+    assert gateway.tool_exec_count["send_email"] == 0
+
+    conn = get_connection(cfg.db_path)
+    try:
+        t_rows = conn.execute(
+            "SELECT title FROM tickets WHERE session_id = 'sess-conc-conflict';"
+        ).fetchall()
+        assert len(t_rows) == 1
+        assert t_rows[0]["title"] == winner["result"]["title"]  # type: ignore[index]
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM approvals WHERE session_id = 'sess-conc-email';"
+            ).fetchone()[0]
+            == 1
+        )
+        assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_pipeline_precedence_429_403_and_retry_after_409_aud28(tmp_path: Path) -> None:
+    policy_file = tmp_path / "policy_prec.yaml"
+    policy_file.write_text(
+        (REPO_ROOT / "policies" / "policy_v1.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        policy_path=policy_file,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="t04-prec-token",
+    )
+    client = TestClient(create_app(config=cfg))
+
+    # 1. 429 beats 200 idempotent replay (Step 1 precedes Step 4).
+    for i in range(3):
+        r = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-prec-429",
+                "role": "budget_test_agent",
+                "tool_name": "read_doc",
+                "arguments": {"path": "guide.md"},
+                "idempotency_key": f"k-p429-{i}",
+            },
+        )
+        assert r.status_code == 200
+    r_replay_exhausted = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-429",
+            "role": "budget_test_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "guide.md"},
+            "idempotency_key": "k-p429-0",
+        },
+    )
+    assert r_replay_exhausted.status_code == 429
+    assert r_replay_exhausted.json()["error_code"] == "BUDGET_EXCEEDED"
+
+    # 2. 403 after policy revocation beats 200 idempotent replay (Step 3 precedes Step 4).
+    email_args = {"recipient": "sec@example.com", "subject": "Revoke prec", "body": "Body"}
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-403",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": email_args,
+            "idempotency_key": "k-p403",
+        },
+    )
+    assert r_sub.status_code == 202
+
+    policy_file.write_text(
+        (REPO_ROOT / "policies" / "policy_v2.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    r_replay_revoked = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-403",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": email_args,
+            "idempotency_key": "k-p403",
+        },
+    )
+    assert r_replay_revoked.status_code == 403
+    assert r_replay_revoked.json()["error_code"] == "UNAUTHORIZED_TOOL"
+
+    # 3. Retrying original params AFTER a 409 conflict still replays 200 with original ticket_id.
+    orig_args = {"title": "Stable original", "description": "keep"}
+    r_orig = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-409",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": orig_args,
+            "idempotency_key": "k-p409",
+        },
+    )
+    assert r_orig.status_code == 200
+    orig_tid = r_orig.json()["result"]["ticket_id"]
+
+    r_conf = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-409",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": "Altered", "description": "keep"},
+            "idempotency_key": "k-p409",
+        },
+    )
+    assert r_conf.status_code == 409
+
+    r_after = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-prec-409",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": orig_args,
+            "idempotency_key": "k-p409",
+        },
+    )
+    assert r_after.status_code == 200
+    assert r_after.json()["idempotency_hit"] is True
+    assert r_after.json()["result"]["ticket_id"] == orig_tid
+

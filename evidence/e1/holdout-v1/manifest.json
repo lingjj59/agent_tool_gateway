@@ -1,6 +1,9 @@
 {
   "run_id": "e1-20261201T032548Z-96d6e7",
   "created_at": "2026-12-01T03:31:39.665194+00:00",
+  "target_version": "v0.1",
+  "evidence_source": "peer_runner",
+  "evidence_strength": "OBSERVED",
   "git_head": "8340c4d19ac4127e5686c7db37f5c71eac0e98d7",
   "python_version": "3.13.16",
   "dataset_path": "eval/e1/dataset.jsonl",

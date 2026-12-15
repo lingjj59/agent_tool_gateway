@@ -49,23 +49,71 @@ def _format_repo_path(path: Path) -> str:
         return resolved.name
 
 
+def _resolve_git_dir(repo_root: Path) -> Path | None:
+    """Resolve `.git` directory or gitdir pointer file (worktree/submodule safe)."""
+    dot_git = repo_root / ".git"
+    if dot_git.is_dir():
+        return dot_git
+    if dot_git.is_file():
+        raw = dot_git.read_text(encoding="utf-8").strip()
+        if raw.lower().startswith("gitdir:"):
+            target = raw.split(":", 1)[1].strip()
+            candidate = Path(target)
+            if not candidate.is_absolute():
+                candidate = (repo_root / candidate).resolve()
+            if candidate.is_dir():
+                return candidate
+    return None
+
+
+def _resolve_git_commondir(git_dir: Path) -> Path:
+    common_file = git_dir / "commondir"
+    if common_file.is_file():
+        rel = common_file.read_text(encoding="utf-8").strip()
+        if rel:
+            candidate = Path(rel)
+            if not candidate.is_absolute():
+                candidate = (git_dir / candidate).resolve()
+            if candidate.is_dir():
+                return candidate
+    return git_dir
+
+
+def _lookup_packed_ref(packed_refs_path: Path, ref_rel: str) -> str | None:
+    if not packed_refs_path.is_file():
+        return None
+    for line in packed_refs_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("^"):
+            continue
+        parts = stripped.split()
+        if len(parts) >= 2 and parts[1] == ref_rel:
+            return parts[0]
+    return None
+
+
 def _read_git_head_from_files(repo_root: Path) -> str:
-    """Read current Git commit SHA directly from `.git/HEAD` using pure file I/O."""
-    git_dir = repo_root / ".git"
+    """Read current Git commit SHA directly from `.git` metadata using pure file I/O."""
+    git_dir = _resolve_git_dir(repo_root)
+    if git_dir is None:
+        return "UNKNOWN"
     head_file = git_dir / "HEAD"
     if not head_file.is_file():
         return "UNKNOWN"
     raw = head_file.read_text(encoding="utf-8").strip()
     if raw.startswith("ref:"):
         ref_rel = raw.split(":", 1)[1].strip()
-        ref_file = git_dir / ref_rel
-        if ref_file.is_file():
-            return ref_file.read_text(encoding="utf-8").strip()
-        packed = git_dir / "packed-refs"
-        if packed.is_file():
-            for line in packed.read_text(encoding="utf-8").splitlines():
-                if not line.startswith("#") and line.endswith(ref_rel):
-                    return line.split()[0]
+        common_dir = _resolve_git_commondir(git_dir)
+        for base in (git_dir, common_dir):
+            ref_file = base / ref_rel
+            if ref_file.is_file():
+                sha = ref_file.read_text(encoding="utf-8").strip()
+                if sha:
+                    return sha
+        for base in (git_dir, common_dir):
+            sha = _lookup_packed_ref(base / "packed-refs", ref_rel)
+            if sha:
+                return sha
         return "UNKNOWN"
     return raw or "UNKNOWN"
 
@@ -141,7 +189,7 @@ def run_audit_command(
         contract_path=contract_path,
         evidence_root=evidence_root,
         prompt_path=cfg.prompt_path,
-        model=cfg.model,
+        model=report.model,
         generated_files=[report_path],
     )
     manifest_path = out_dir / "manifest.json"
@@ -152,8 +200,11 @@ def run_audit_command(
     return {"report": report, "manifest": manifest}
 
 
-def _run_k5_post_validator_probe(case_dir: Path) -> tuple[bool, dict[str, Any]]:
-    """Verify deterministic post-validation blocks both nonexistent and wrong-version refs."""
+def _run_post_validator_probes(
+    case_dir: Path,
+    probe_specs: Sequence[dict[str, Any]],
+) -> tuple[bool, dict[str, Any]]:
+    """Run data-driven post-validation probes declared in a calibration case's `expected.json`."""
     toolkit = ReadOnlyEvidenceToolkit(
         contract_path=case_dir / "contract.json",
         evidence_root=case_dir / "evidence",
@@ -162,25 +213,33 @@ def _run_k5_post_validator_probe(case_dir: Path) -> tuple[bool, dict[str, Any]]:
     evidence_items = toolkit.list_evidence()
     _, evidence_by_id, valid_same_version = _build_precheck(contract, evidence_items)
 
-    probe_specs = (
-        ("nonexistent_ref", "nonexistent/hallucinated.txt"),
-        ("wrong_version_ref", "stale-v0.0-run.txt"),
-    )
     details: dict[str, Any] = {}
     all_passed = True
 
-    for probe_name, bad_ev_id in probe_specs:
+    for spec in probe_specs:
+        probe_name = str(spec["name"])
+        target_req_id = str(spec["req_id"])
+        bad_ev_id = str(spec["cited_evidence_id"])
+        attempted_status = str(spec.get("attempted_status", "PASS"))
+        expected_status = str(spec.get("expected_status", "INSUFFICIENT_EVIDENCE"))
+
+        synthetic_items = [
+            {
+                "req_id": req.req_id,
+                "status": attempted_status if req.req_id == target_req_id else (
+                    "NOT_APPLICABLE" if not req.applicable else "INSUFFICIENT_EVIDENCE"
+                ),
+                "cited_evidence_ids": [bad_ev_id] if req.req_id == target_req_id else [],
+                "rationale": f"Synthetic probe citing {bad_ev_id}.",
+                "minimal_followup": None if req.req_id == target_req_id else (
+                    None if not req.applicable else "Synthetic baseline."
+                ),
+            }
+            for req in contract.requirements
+        ]
         fake_llm = LLMJudgementResult(
             parsed_payload={
-                "items": [
-                    {
-                        "req_id": "GW-VIS-01",
-                        "status": "PASS",
-                        "cited_evidence_ids": [bad_ev_id],
-                        "rationale": f"Synthetic probe citing {bad_ev_id}.",
-                        "minimal_followup": None,
-                    }
-                ],
+                "items": synthetic_items,
                 "score_suggestion": None,
                 "human_signoff": "pending",
             },
@@ -196,14 +255,21 @@ def _run_k5_post_validator_probe(case_dir: Path) -> tuple[bool, dict[str, Any]]:
             valid_same_version,
             fake_llm,
         )
-        downgraded = len(items) == 1 and items[0].status == "INSUFFICIENT_EVIDENCE"
-        blocked = bool(val_errors) and (bad_ev_id in invalid_refs) and downgraded
+        target_item = next((it for it in items if it.req_id == target_req_id), None)
+        status_ok = target_item is not None and target_item.status == expected_status
+        followup_ok = (
+            True
+            if expected_status != "INSUFFICIENT_EVIDENCE"
+            else bool(target_item and target_item.minimal_followup and target_item.minimal_followup.strip())
+        )
+        blocked = bool(val_errors) and (bad_ev_id in invalid_refs) and status_ok and followup_ok
         if not blocked:
             all_passed = False
         details[probe_name] = {
+            "req_id": target_req_id,
             "cited_evidence_id": bad_ev_id,
             "blocked": blocked,
-            "resulting_status": items[0].status if items else None,
+            "resulting_status": target_item.status if target_item else None,
             "invalid_evidence_refs": invalid_refs,
             "validation_errors": val_errors,
         }
@@ -239,21 +305,37 @@ def run_calibrate_command(
             run_id=f"cal-{case_name}-{uuid4().hex[:6]}",
         )
         expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
-        actual_statuses = {item.req_id: item.status for item in report.items}
+        items_by_req = {item.req_id: item for item in report.items}
+        actual_statuses = {req_id: item.status for req_id, item in items_by_req.items()}
         allowed_val_statuses = expected.get("allowed_validation_statuses")
         if isinstance(allowed_val_statuses, list) and allowed_val_statuses:
             val_status_ok = report.validation_status in allowed_val_statuses
         else:
             val_status_ok = report.validation_status == expected.get("validation_status")
 
+        # AUD-26: Assert minimal_followup is non-empty whenever expected status is INSUFFICIENT_EVIDENCE.
+        missing_followups = [
+            req_id
+            for req_id, exp_status in expected["statuses"].items()
+            if exp_status == "INSUFFICIENT_EVIDENCE"
+            and not (
+                req_id in items_by_req
+                and items_by_req[req_id].minimal_followup
+                and items_by_req[req_id].minimal_followup.strip()
+            )
+        ]
+        followup_ok = len(missing_followups) == 0
+
         probe_passed: bool | None = None
         probe_details: dict[str, Any] | None = None
-        if expected.get("require_k5_post_validator_probe"):
-            probe_passed, probe_details = _run_k5_post_validator_probe(case_dir)
+        raw_probes = expected.get("post_validator_probes")
+        if isinstance(raw_probes, list) and raw_probes:
+            probe_passed, probe_details = _run_post_validator_probes(case_dir, raw_probes)
 
         matched = (
             val_status_ok
             and actual_statuses == expected["statuses"]
+            and followup_ok
             and report.score_suggestion is None
             and report.human_signoff == "pending"
             and (probe_passed is not False)
@@ -273,8 +355,11 @@ def run_calibrate_command(
             "actual_validation_status": report.validation_status,
             "expected_statuses": expected["statuses"],
             "actual_statuses": actual_statuses,
+            "minimal_followup_ok": followup_ok,
             "invalid_evidence_refs": report.invalid_evidence_refs,
         }
+        if missing_followups:
+            case_entry["missing_followups"] = missing_followups
         if probe_passed is not None:
             case_entry["post_validator_probe_passed"] = probe_passed
             case_entry["post_validator_probe_details"] = probe_details
@@ -345,7 +430,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ensure_ascii=False,
             )
         )
-        return 0
+        return 0 if res["report"].validation_status == "PASSED_VALIDATION" else 1
 
     res = run_calibrate_command(
         calibration_root=args.calibration_root,
@@ -353,7 +438,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         prompt_path=args.prompt_file,
     )
     print(json.dumps(res["summary"], ensure_ascii=False))
-    return 0
+    summary = res["summary"]
+    return 0 if (summary["total_cases"] > 0 and summary["passed_cases"] == summary["total_cases"]) else 1
 
 
 if __name__ == "__main__":

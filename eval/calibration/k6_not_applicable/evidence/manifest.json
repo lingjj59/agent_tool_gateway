@@ -4,8 +4,8 @@
   "artifacts": [
     {
       "file": "pytest-auth.txt",
-      "bytes": 98,
-      "sha256": "6fdeaaf4c6de5e0a7675df3ba998316c7aa9532440159e602a4c79fd2d6677a3",
+      "bytes": 191,
+      "sha256": "e11b73d04ae09aa8421690894c8133bbb430d705fcc690b5296b6933e76304c8",
       "evidence_source": "peer_runner",
       "evidence_strength": "OBSERVED"
     }

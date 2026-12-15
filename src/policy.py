@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 ToolName = Literal["read_doc", "query_tickets", "create_ticket", "send_email"]
 RoleName = Literal["reader_agent", "ops_agent", "budget_test_agent"]
 REQUIRED_ROLES: tuple[str, ...] = ("reader_agent", "ops_agent", "budget_test_agent")
+APPROVAL_CAPABLE_TOOLS: frozenset[str] = frozenset({"send_email"})
 
 
 class PolicyValidationError(ValueError):
@@ -34,6 +35,18 @@ class RolePolicy(BaseModel):
         if extra_approval:
             raise ValueError(
                 f"approval_required_tools must be a subset of allowed_tools: {extra_approval}"
+            )
+        unsupported_approval = [
+            t for t in self.approval_required_tools if t not in APPROVAL_CAPABLE_TOOLS
+        ]
+        if unsupported_approval:
+            raise ValueError(
+                "approval_required_tools only supports approval-capable tools "
+                f"{sorted(APPROVAL_CAPABLE_TOOLS)}: {unsupported_approval}"
+            )
+        if "send_email" in allowed and "send_email" not in self.approval_required_tools:
+            raise ValueError(
+                "send_email is in allowed_tools and must be listed in approval_required_tools (INV-03)"
             )
         return self
 

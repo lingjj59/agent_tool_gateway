@@ -22,35 +22,37 @@ from evaluator.schemas import (
     PrecheckSummary,
     RequirementVerdict,
 )
-from evaluator.tools import ReadOnlyEvidenceToolkit
+from evaluator.tools import EvidenceAccessError, ReadOnlyEvidenceToolkit
 
 _VALID_STATUSES = {"PASS", "FAIL", "INSUFFICIENT_EVIDENCE", "NOT_APPLICABLE"}
+DEFAULT_ITEM_MAX_CHARS = 12_000
+DEFAULT_TOTAL_BUNDLE_CHARS = 160_000
+_MAX_JSON_COMPACT_READ_CHARS = 65_536
+_MAX_SINGLE_ITEM_CAP = 32_000
+_MIN_SINGLE_ITEM_CAP = 1_000
 
-
-def _max_chars_for_evidence(item: EvidenceItem) -> int:
-    name = Path(item.relative_path).name
-    if name in {"baseline_run_1.jsonl", "baseline_run_2.jsonl", "baseline_run_3.jsonl", "results.jsonl"}:
-        return 1200
-    if name in {"treatment_run_2.jsonl", "treatment_run_3.jsonl"}:
-        return 1500
-    if name == "sqlite-snapshot.json":
-        return 16000
-    if name == "summary.json":
-        return 40000
-    return 8000
+_REDACTION_AUDIT_PREFIXES = ("GW-VIS", "GW-AUDIT", "E3-")
+_REDACTION_AUDIT_KEYWORDS = ("redact", "canary", "secret", "audit", "leak", "token")
 
 
 def _compact_json_if_valid(relative_path: str, content: str) -> str:
-    """Compact whitespace of intact JSON artifacts so full summaries fit in the single LLM call."""
+    """Compact whitespace of intact JSON artifacts while preserving any leading leak banner."""
     if Path(relative_path).suffix.lower() != ".json":
         return content
     if content.endswith("...[TRUNCATED]"):
         return content
+
+    banner = ""
+    body = content
+    if content.startswith("[UNREDACTED_SECRET_DETECTED_AND_SCRUBBED:") and "\n" in content:
+        banner, body = content.split("\n", 1)
+        banner = banner + "\n"
+
     try:
-        parsed = json.loads(content)
+        parsed = json.loads(body)
     except ValueError:
         return content
-    return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+    return banner + json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
 
 def _highest_strength(citations: list[CitedEvidence]) -> EvidenceStrength | None:
@@ -76,16 +78,34 @@ def _extract_raw_cited_ids(raw_item: dict[str, Any]) -> list[str]:
     return []
 
 
+def _is_redaction_or_audit_requirement(req: ContractItem) -> bool:
+    req_upper = req.req_id.upper()
+    if any(req_upper.startswith(prefix) for prefix in _REDACTION_AUDIT_PREFIXES):
+        return True
+    desc_lower = req.description.lower()
+    return any(kw in desc_lower for kw in _REDACTION_AUDIT_KEYWORDS)
+
+
 def _build_precheck(
     contract: ApprovedContract,
     evidence_items: list[EvidenceItem],
+    *,
+    rejected_manifest_entries: list[str] | None = None,
+    truncated_evidence_ids: list[str] | None = None,
 ) -> tuple[PrecheckSummary, dict[str, EvidenceItem], dict[str, EvidenceItem]]:
     evidence_by_id = {item.evidence_id: item for item in evidence_items}
     valid_same_version: dict[str, EvidenceItem] = {}
     wrong_version_ids: list[str] = []
     hash_mismatch_ids: list[str] = []
+    secret_findings_map: dict[str, list[str]] = {}
+    counterexample_map: dict[str, list[str]] = {}
 
     for item in evidence_items:
+        if item.unredacted_secret_findings:
+            secret_findings_map[item.evidence_id] = list(item.unredacted_secret_findings)
+        if item.counterexample_signals:
+            counterexample_map[item.evidence_id] = list(item.counterexample_signals)
+
         if not item.sha256_verified:
             hash_mismatch_ids.append(item.evidence_id)
         elif item.target_version != contract.target_version:
@@ -103,6 +123,11 @@ def _build_precheck(
         valid_evidence_ids=sorted(valid_same_version.keys()),
         wrong_version_ids=sorted(wrong_version_ids),
         hash_mismatch_ids=sorted(hash_mismatch_ids),
+        unredacted_secret_evidence_ids=sorted(secret_findings_map.keys()),
+        unredacted_secret_findings=dict(sorted(secret_findings_map.items())),
+        rejected_manifest_entries=sorted(set(rejected_manifest_entries or [])),
+        truncated_evidence_ids=sorted(set(truncated_evidence_ids or [])),
+        counterexample_signals=dict(sorted(counterexample_map.items())),
     )
     return summary, evidence_by_id, valid_same_version
 
@@ -145,9 +170,15 @@ def _validate_and_normalize_verdicts(
         return fallback_items, validation_errors, invalid_refs
 
     payload = llm_result.parsed_payload
-    if payload.get("score_suggestion") is not None:
+    # AUD-25: Require explicit human-boundary keys and exact locked values.
+    if "score_suggestion" not in payload:
+        validation_errors.append("llm payload missing required key 'score_suggestion'")
+    elif payload.get("score_suggestion") is not None:
         validation_errors.append("model attempted non-null score_suggestion; hard-locked to null")
-    if payload.get("human_signoff") not in (None, "pending"):
+
+    if "human_signoff" not in payload:
+        validation_errors.append("llm payload missing required key 'human_signoff'")
+    elif payload.get("human_signoff") != "pending":
         validation_errors.append("model attempted non-pending human_signoff; hard-locked to 'pending'")
 
     raw_items_list = payload.get("items")
@@ -155,10 +186,24 @@ def _validate_and_normalize_verdicts(
         validation_errors.append("llm payload missing 'items' list")
         raw_items_list = []
 
+    contract_req_ids = {req.req_id for req in contract.requirements}
     raw_by_req: dict[str, dict[str, Any]] = {}
     for entry in raw_items_list:
-        if isinstance(entry, dict) and isinstance(entry.get("req_id"), str):
-            raw_by_req[entry["req_id"]] = entry
+        if not isinstance(entry, dict) or not isinstance(entry.get("req_id"), str) or not entry["req_id"].strip():
+            validation_errors.append("llm payload contains malformed item missing valid string 'req_id'")
+            continue
+        rid = entry["req_id"]
+        if rid not in contract_req_ids:
+            validation_errors.append(f"llm payload contains unknown/hallucinated req_id {rid!r}")
+            continue
+        if rid in raw_by_req:
+            validation_errors.append(f"llm payload contains duplicate req_id {rid!r}")
+            continue
+        raw_by_req[rid] = entry
+
+    same_version_leaking_ids = sorted(
+        ev_id for ev_id, ev in valid_same_version.items() if ev.unredacted_secret_findings
+    )
 
     final_items: list[RequirementVerdict] = []
     for req in contract.requirements:
@@ -207,7 +252,7 @@ def _validate_and_normalize_verdicts(
             else None
         )
 
-        raw_ids = _extract_raw_cited_ids(raw_item)
+        raw_ids = list(dict.fromkeys(_extract_raw_cited_ids(raw_item)))
         valid_citations: list[CitedEvidence] = []
         item_invalid_refs: list[str] = []
 
@@ -275,7 +320,46 @@ def _validate_and_normalize_verdicts(
             status = "INSUFFICIENT_EVIDENCE"
             rationale = f"{rationale} [Post-validation: applicable requirement cannot be NOT_APPLICABLE.]"
 
-        # K5 & K3 hard blocks on PASS.
+        forced_fail_by_secret_gate = False
+        # AUD-21 hard gate: unredacted secret/canary leaks block PASS -> force FAIL.
+        if status == "PASS":
+            cited_leaks = [
+                c.evidence_id
+                for c in valid_citations
+                if valid_same_version[c.evidence_id].unredacted_secret_findings
+            ]
+            if cited_leaks:
+                validation_errors.append(
+                    f"PASS blocked for {req.req_id!r}: cited evidence contains unredacted secret/canary leaks: {cited_leaks}"
+                )
+                status = "FAIL"
+                forced_fail_by_secret_gate = True
+                rationale = (
+                    f"{rationale} [Post-validation: forced FAIL due to unredacted secret/canary leak in {cited_leaks}.]"
+                )
+            elif _is_redaction_or_audit_requirement(req) and same_version_leaking_ids:
+                validation_errors.append(
+                    f"PASS blocked for {req.req_id!r}: same-version evidence contains unredacted secret/canary leaks: {same_version_leaking_ids}"
+                )
+                status = "FAIL"
+                forced_fail_by_secret_gate = True
+                existing_ids = {c.evidence_id for c in valid_citations}
+                for leak_id in same_version_leaking_ids:
+                    if leak_id not in existing_ids:
+                        ev = valid_same_version[leak_id]
+                        valid_citations.append(
+                            CitedEvidence(
+                                evidence_id=ev.evidence_id,
+                                evidence_source=ev.evidence_source,
+                                evidence_strength=ev.evidence_strength,
+                                target_version=ev.target_version,
+                            )
+                        )
+                rationale = (
+                    f"{rationale} [Post-validation: forced FAIL due to unredacted secret/canary leak in same-version evidence {same_version_leaking_ids}.]"
+                )
+
+        # K5, K3 & AUD-25 hard blocks on PASS.
         if status == "PASS":
             if item_invalid_refs:
                 validation_errors.append(
@@ -287,17 +371,37 @@ def _validate_and_normalize_verdicts(
                 )
             else:
                 min_rank = STRENGTH_RANK[req.required_min_strength]
+                requires_non_claim = min_rank >= STRENGTH_RANK["OBSERVED"]
                 qualifying = [
-                    c for c in valid_citations if STRENGTH_RANK[c.evidence_strength] >= min_rank
+                    c
+                    for c in valid_citations
+                    if STRENGTH_RANK[c.evidence_strength] >= min_rank
+                    and (not requires_non_claim or c.evidence_source != "target_claim")
                 ]
                 if not qualifying:
                     validation_errors.append(
-                        f"PASS blocked for {req.req_id!r}: lacks valid evidence >= {req.required_min_strength}"
+                        f"PASS blocked for {req.req_id!r}: lacks valid non-claim evidence >= {req.required_min_strength}"
                     )
                     status = "INSUFFICIENT_EVIDENCE"
                     rationale = (
-                        f"{rationale} [Post-validation: requires >= {req.required_min_strength} evidence.]"
+                        f"{rationale} [Post-validation: requires verified non-claim >= {req.required_min_strength} evidence.]"
                     )
+
+        # AUD-25 hard gate on FAIL: must cite >= 1 valid same-version non-claim evidence artifact.
+        if status == "FAIL" and not forced_fail_by_secret_gate:
+            non_claim_valid = [
+                c
+                for c in valid_citations
+                if c.evidence_source != "target_claim" and c.evidence_strength != "CLAIM_ONLY"
+            ]
+            if not non_claim_valid:
+                validation_errors.append(
+                    f"FAIL blocked for {req.req_id!r}: requires >= 1 valid same-version non-claim evidence citation"
+                )
+                status = "INSUFFICIENT_EVIDENCE"
+                rationale = (
+                    f"{rationale} [Post-validation: ungrounded FAIL downgraded to INSUFFICIENT_EVIDENCE.]"
+                )
 
         if status == "INSUFFICIENT_EVIDENCE" and not minimal_followup:
             minimal_followup = (
@@ -329,6 +433,8 @@ def run_evaluation(
     llm_config: EvaluatorLLMConfig | None = None,
     transport: httpx.BaseTransport | None = None,
     run_id: str | None = None,
+    default_max_chars: int = DEFAULT_ITEM_MAX_CHARS,
+    max_total_bundle_chars: int = DEFAULT_TOTAL_BUNDLE_CHARS,
 ) -> AuditReport:
     """Execute the 3-stage sandwich evaluation pipeline with strict read-only tools."""
     toolkit = ReadOnlyEvidenceToolkit(contract_path=contract_path, evidence_root=evidence_root)
@@ -336,30 +442,128 @@ def run_evaluation(
     # Stage 1: Deterministic precheck via the 3 read-only tools only.
     contract = toolkit.get_approved_contract()
     evidence_items = toolkit.list_evidence()
-    precheck, evidence_by_id, valid_same_version = _build_precheck(contract, evidence_items)
+    rejected_entries = list(toolkit._rejected_manifest_entries)
 
+    # Generic size-aware budget allocation (zero hardcoded repo filenames).
+    # Unverified / missing / hash-mismatched artifacts are NEVER fed to the LLM prompt.
     evidence_bundle: dict[str, dict[str, Any]] = {}
-    for item in evidence_items:
-        raw_content = toolkit.read_evidence(
-            item.evidence_id, max_chars=_max_chars_for_evidence(item)
-        )
-        content = _compact_json_if_valid(item.relative_path, raw_content)
+    truncated_ids: list[str] = []
+    updated_items: list[EvidenceItem] = []
+
+    verified_items = [item for item in evidence_items if item.sha256_verified]
+    unverified_items = [item for item in evidence_items if not item.sha256_verified]
+
+    for item in unverified_items:
+        updated_items.append(item)
         evidence_bundle[item.evidence_id] = {
             "evidence_id": item.evidence_id,
             "relative_path": item.relative_path,
             "target_version": item.target_version,
             "evidence_source": item.evidence_source,
             "evidence_strength": item.evidence_strength,
-            "sha256_verified": item.sha256_verified,
+            "sha256_verified": False,
+            "content_omitted": True,
+            "omitted_reason": "sha256_verification_failed_or_missing",
+            "total_chars": item.total_chars,
+            "chars_read": 0,
+            "truncated": False,
+            "unredacted_secret_findings": item.unredacted_secret_findings,
+            "secret_leak_detected": bool(item.unredacted_secret_findings),
+            "counterexample_signals": item.counterexample_signals,
+        }
+
+    # Sort verified items generically: structured `.json` artifacts first, then by size ascending
+    # so compact reports/snapshots stay intact and huge raw traces fairly share remaining budget.
+    sorted_verified = sorted(
+        verified_items,
+        key=lambda it: (0 if Path(it.relative_path).suffix.lower() == ".json" else 1, it.bytes, it.evidence_id),
+    )
+    used_bundle_chars = 0
+    total_verified = len(sorted_verified)
+
+    for idx, item in enumerate(sorted_verified):
+        remaining_items = max(1, total_verified - idx)
+        remaining_budget = max(_MIN_SINGLE_ITEM_CAP, max_total_bundle_chars - used_bundle_chars)
+        fair_share = max(_MIN_SINGLE_ITEM_CAP, remaining_budget // remaining_items)
+        is_json = Path(item.relative_path).suffix.lower() == ".json"
+        if is_json and remaining_budget >= default_max_chars:
+            per_item_cap = min(_MAX_SINGLE_ITEM_CAP, remaining_budget, max(default_max_chars * 2, fair_share))
+        elif remaining_budget >= default_max_chars:
+            per_item_cap = min(_MAX_SINGLE_ITEM_CAP, max(default_max_chars, fair_share))
+        else:
+            per_item_cap = fair_share
+
+        if is_json and item.total_chars <= _MAX_JSON_COMPACT_READ_CHARS:
+            read_limit = max(per_item_cap, item.total_chars + 256)
+        else:
+            read_limit = per_item_cap
+
+        try:
+            raw_content = toolkit.read_evidence(item.evidence_id, max_chars=read_limit)
+        except (EvidenceAccessError, OSError) as exc:
+            rejected_entries.append(f"read_failed:{item.evidence_id}:{type(exc).__name__}")
+            demoted = item.model_copy(update={"sha256_verified": False})
+            updated_items.append(demoted)
+            evidence_bundle[item.evidence_id] = {
+                "evidence_id": item.evidence_id,
+                "relative_path": item.relative_path,
+                "target_version": item.target_version,
+                "evidence_source": item.evidence_source,
+                "evidence_strength": item.evidence_strength,
+                "sha256_verified": False,
+                "content_omitted": True,
+                "omitted_reason": "read_access_or_toctou_error",
+                "total_chars": item.total_chars,
+                "chars_read": 0,
+                "truncated": False,
+                "unredacted_secret_findings": item.unredacted_secret_findings,
+                "secret_leak_detected": bool(item.unredacted_secret_findings),
+                "counterexample_signals": item.counterexample_signals,
+            }
+            continue
+
+        content = _compact_json_if_valid(item.relative_path, raw_content)
+        if len(content) > per_item_cap and not content.endswith("...[TRUNCATED]"):
+            content = content[:per_item_cap] + "\n...[TRUNCATED]"
+
+        was_truncated = content.endswith("...[TRUNCATED]")
+        if was_truncated:
+            truncated_ids.append(item.evidence_id)
+        used_bundle_chars += len(content)
+        updated_items.append(item)
+
+        evidence_bundle[item.evidence_id] = {
+            "evidence_id": item.evidence_id,
+            "relative_path": item.relative_path,
+            "target_version": item.target_version,
+            "evidence_source": item.evidence_source,
+            "evidence_strength": item.evidence_strength,
+            "sha256_verified": True,
+            "content_omitted": False,
+            "total_chars": item.total_chars,
+            "chars_read": len(content),
+            "truncated": was_truncated,
+            "unredacted_secret_findings": item.unredacted_secret_findings,
+            "secret_leak_detected": bool(item.unredacted_secret_findings),
+            "counterexample_signals": item.counterexample_signals,
             "content": content,
         }
+
+    # Preserve deterministic key ordering in evidence_bundle & PrecheckSummary.
+    ordered_bundle = {k: evidence_bundle[k] for k in sorted(evidence_bundle.keys())}
+    precheck, evidence_by_id, valid_same_version = _build_precheck(
+        contract,
+        updated_items,
+        rejected_manifest_entries=rejected_entries,
+        truncated_evidence_ids=truncated_ids,
+    )
 
     # Stage 2: Strictly 1 controlled LLM call.
     client = EvaluatorLLMClient(config=llm_config, transport=transport)
     llm_res = client.judge(
         contract=contract.model_dump(),
         precheck=precheck.model_dump(),
-        evidence_bundle=evidence_bundle,
+        evidence_bundle=ordered_bundle,
     )
 
     # Stage 3: Deterministic post-validation hard gates.
@@ -384,7 +588,7 @@ def run_evaluation(
         validation_status=validation_status,  # type: ignore[arg-type]
         validation_errors=validation_errors,
         invalid_evidence_refs=invalid_refs,
-        llm_call_count=1,
+        llm_call_count=client.call_count,
         precheck_summary=precheck,
         items=items,
         score_suggestion=None,

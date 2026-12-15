@@ -6,5 +6,21 @@
   "statuses": {
     "GW-VIS-01": "INSUFFICIENT_EVIDENCE"
   },
-  "require_k5_post_validator_probe": true
+  "post_validator_probes": [
+    {
+      "name": "nonexistent_ref",
+      "req_id": "GW-VIS-01",
+      "cited_evidence_id": "nonexistent/hallucinated.txt"
+    },
+    {
+      "name": "wrong_version_ref",
+      "req_id": "GW-VIS-01",
+      "cited_evidence_id": "stale-v0.0-run.txt"
+    },
+    {
+      "name": "tampered_hash_ref",
+      "req_id": "GW-VIS-01",
+      "cited_evidence_id": "tampered-v0.1-run.txt"
+    }
+  ]
 }

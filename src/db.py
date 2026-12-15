@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -74,14 +75,46 @@ CREATE TABLE IF NOT EXISTS mock_outbox (
 """
 
 
-def get_connection(db_path: Path) -> sqlite3.Connection:
-    """Open a SQLite connection with foreign keys and WAL mode enabled."""
+def get_connection(db_path: Path, *, read_only: bool = False) -> sqlite3.Connection:
+    """Open a SQLite connection with foreign keys and busy timeout enabled."""
     path = Path(db_path)
+    if read_only:
+        resolved = path.resolve()
+        wal_path = Path(f"{resolved}-wal")
+        # Avoid creating read-only -shm/-wal sidecar files on a chmod 444 snapshot with no WAL.
+        if not os.access(resolved, os.W_OK) and not wal_path.exists():
+            uri_immutable = f"{resolved.as_uri()}?mode=ro&immutable=1"
+            conn = sqlite3.connect(uri_immutable, uri=True, isolation_level=None, timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA query_only = ON;")
+            conn.execute("PRAGMA busy_timeout = 10000;")
+            return conn
+
+        uri = f"{resolved.as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA query_only = ON;")
+            conn.execute("PRAGMA busy_timeout = 10000;")
+            # Probe readability; WAL shm creation can fail if parent directory is read-only.
+            conn.execute("SELECT 1 FROM sqlite_master LIMIT 1;").fetchone()
+        except sqlite3.OperationalError:
+            conn.close()
+            uri_immutable = f"{resolved.as_uri()}?mode=ro&immutable=1"
+            conn = sqlite3.connect(uri_immutable, uri=True, isolation_level=None, timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA query_only = ON;")
+            conn.execute("PRAGMA busy_timeout = 10000;")
+        return conn
+
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, isolation_level=None, timeout=10.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA busy_timeout = 10000;")
     return conn
 
 
@@ -102,9 +135,10 @@ def transaction(db_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path) -> None:
-    """Idempotently initialize the 5 SQLite gateway tables."""
+    """Idempotently initialize the 5 SQLite gateway tables with WAL journal mode."""
     conn = get_connection(db_path)
     try:
+        conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(SCHEMA_SQL)
         conn.execute("PRAGMA foreign_keys = ON;")
     finally:

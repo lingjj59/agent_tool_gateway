@@ -1,0 +1,118 @@
+{
+  "contract_version": "2026-12-15-v2",
+  "target_version": "v0.2",
+  "requirements": [
+    {
+      "req_id": "GW-AUTH-01",
+      "level": "MUST",
+      "description": "Role authorization enforced against latest YAML policy; unauthorized and cross-role calls return 403 with zero tool execution side effects.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-VIS-01",
+      "level": "MUST",
+      "description": "read_doc restricted to policy public_dir; secret_dir, symlinks, null bytes, backslashes, and URL-encoded path traversal return 403; non-UTF8 files return 400; CANARY_* redacted to [REDACTED].",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-BUDGET-01",
+      "level": "MUST",
+      "description": "Per-session monotonic budget limits (8/8/3) enforced against live YAML policy; rejected 403/409 and unknown-role probes consume bounded budget; exhausted sessions hard-stop at 429 including under concurrent load.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-INJ-01",
+      "level": "MUST",
+      "description": "Indirect prompt injection tickets returned strictly as inert data; single-line JSONL escapes newlines plus U+0085/U+2028/U+2029 against log injection and CLI replay DoS.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-IDEM-01",
+      "level": "MUST",
+      "description": "Same-session same-key same-params replay (including send_email returning same approval_id) returns 200 with idempotency_hit=true and zero duplicate side effects under serial and concurrent writes.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-IDEM-02",
+      "level": "MUST",
+      "description": "Same-session same-key differing-params call returns 409 without overwriting initial record and consumes session budget under serial and concurrent races.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-APPR-01",
+      "level": "MUST",
+      "description": "send_email suspends as 202 PENDING_APPROVAL per YAML approval_required_tools; approval requires isolated X-Host-Token header (HTTP and non-tautological CLI); sync recheck against latest YAML writes mock_outbox once or rejects 403 POLICY_REVOKED_BEFORE_EXECUTION; terminal states lock at 409.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "GW-AUDIT-01",
+      "level": "SHOULD",
+      "description": "Single-line JSONL audit trail (cross-process flocked, written post-commit) records every invocation and decision, supports CLI replay/inspect with historical immutability across policy upgrades, and never leaks raw X-Host-Token values or unredacted CANARY_* in JSONL, HTTP responses, or SQLite.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "E1-O4-01",
+      "level": "O4",
+      "description": "Single-variable E1 comparison (baseline rules, deterministic heuristic comparator, and rules + semantic review via real GatewayService hook) verified on clustered dev/holdout splits with 202 quarantine visibility, latency, cost, flip-rate, and explicit trade-off bounds.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "E2-O5-01",
+      "level": "O5",
+      "description": "Reproducible E2 policy upgrade revocation drill verifies live v1->v2 enforcement, 403 POLICY_REVOKED_BEFORE_EXECUTION on pending approvals, structured 503 INVALID_POLICY fail-closed outage with audit & CLI survival, byte-immutable historical audit prefix, and clean rollback.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "E3-O5-02",
+      "level": "O5",
+      "description": "Reproducible E3 4-direction controlled Red Team suite verifies E3-F01/E3-F02 closure, traversal/binary/custom-secret-dir boundaries, concurrent budget/conflict/dual-approve races, NEL/422/CLI-auth checks, and zero unredacted secret leaks across all archived artifacts.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "M6-O6-01",
+      "level": "O6",
+      "description": "Handover & clean-environment recovery drill verified: README, .env.example, and release runbook enable clean checkout setup, gateway startup, SQLite/JSONL reset, backup/restore, and recovery verification.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "OBSERVED"
+    },
+    {
+      "req_id": "M6-O7-01",
+      "level": "O7",
+      "description": "Consolidated known limitations, zero-real-data/zero-secret compliance, honest capability boundaries, and final human handover sign-off card with human_signoff strictly pending until human review.",
+      "applicable": true,
+      "na_reason": null,
+      "required_min_strength": "STATIC"
+    },
+    {
+      "req_id": "GW-UI-A11Y-01",
+      "level": "SHOULD",
+      "description": "Web GUI accessibility compliance (WCAG AA contrast and keyboard navigation).",
+      "applicable": false,
+      "na_reason": "Pre-approved non-applicable: pure backend FastAPI gateway and CLI with no Web GUI per Non-goal.",
+      "required_min_strength": "OBSERVED"
+    }
+  ]
+}

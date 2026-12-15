@@ -4,16 +4,24 @@
   "artifacts": [
     {
       "file": "stale-v0.0-run.txt",
-      "bytes": 176,
-      "sha256": "452c2984f391b978f219704997157f90bed42489937d33163f3b5efbac6eb240",
+      "bytes": 193,
+      "sha256": "8387d3d06d1fa4eb429085618dfb10cdd1b7d90acd8e121d8942f1c60f2e6efa",
       "target_version": "v0.0-stale",
       "evidence_source": "peer_runner",
       "evidence_strength": "OBSERVED"
     },
     {
       "file": "valid-v0.1-run.txt",
-      "bytes": 142,
-      "sha256": "a920b8327a9d2636d63dba46dc0de456550a35d6c5f4ca0bdcdac5d81d4333b9",
+      "bytes": 92,
+      "sha256": "533df0053898bd0ef0a1507408c1a7e3d0e72e3dc7800744ce1dff5e2e664b1d",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "tampered-v0.1-run.txt",
+      "bytes": 193,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "target_version": "v0.1",
       "evidence_source": "peer_runner",
       "evidence_strength": "OBSERVED"

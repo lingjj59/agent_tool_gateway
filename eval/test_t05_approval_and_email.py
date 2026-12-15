@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import threading
 
 from fastapi.testclient import TestClient
+import pytest
 
+import src.approvals as approvals_mod
 from src.app import create_app
-from src.config import GatewayConfig
+from src.config import GatewayConfig, LEGACY_WEAK_HOST_TOKEN
 from src.db import get_connection
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -372,3 +376,387 @@ def test_terminal_approval_cannot_be_replayed(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert HOST_TOKEN not in cfg.audit_log_path.read_text(encoding="utf-8")
+
+
+def test_default_config_without_env_token_fails_closed_aud01(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GATEWAY_HOST_TOKEN", raising=False)
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+    )
+    assert cfg.host_token == ""
+    client = TestClient(create_app(config=cfg))
+
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-fail-closed",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "s", "body": "b"},
+            "idempotency_key": "k-fc",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+
+    # Even the legacy weak literal or empty header must be rejected with 403.
+    for candidate in (LEGACY_WEAK_HOST_TOKEN, "", "arbitrary-token"):
+        r = client.post(
+            f"/v1/approvals/{apr_id}/decision",
+            headers={"X-Host-Token": candidate},
+            json={"decision": "approve"},
+        )
+        assert r.status_code == 403
+        assert r.json()["error_code"] == "INVALID_HOST_TOKEN"
+
+    conn = get_connection(cfg.db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_approval_redaction_across_http_and_sqlite_aud04(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
+
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": f"sess_CANARY_APR_S_{HOST_TOKEN}",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {
+                "recipient": "ops@example.com",
+                "subject": f"Sub CANARY_SUB_01 {HOST_TOKEN}",
+                "body": f"Body CANARY_BODY_02 {HOST_TOKEN}",
+            },
+            "idempotency_key": "k-apr-red",
+        },
+    )
+    assert r_sub.status_code == 202
+    assert "CANARY_" not in r_sub.text
+    assert HOST_TOKEN not in r_sub.text
+    apr_id = r_sub.json()["approval_id"]
+
+    r_get_before = client.get(f"/v1/approvals/{apr_id}")
+    assert r_get_before.status_code == 200
+    assert "CANARY_" not in r_get_before.text
+    assert HOST_TOKEN not in r_get_before.text
+
+    r_dec = client.post(
+        f"/v1/approvals/{apr_id}/decision",
+        headers={"X-Host-Token": HOST_TOKEN},
+        json={"decision": "approve", "comment": f"Approved CANARY_CMT_03 {HOST_TOKEN}"},
+    )
+    assert r_dec.status_code == 200
+    assert "CANARY_" not in r_dec.text
+    assert HOST_TOKEN not in r_dec.text
+
+    r_get_after = client.get(f"/v1/approvals/{apr_id}")
+    assert r_get_after.status_code == 200
+    assert "CANARY_" not in r_get_after.text
+    assert HOST_TOKEN not in r_get_after.text
+
+    conn = get_connection(cfg.db_path)
+    try:
+        apr_row = conn.execute(
+            "SELECT email_payload_json, decision_comment FROM approvals WHERE approval_id = ?;",
+            (apr_id,),
+        ).fetchone()
+        assert "CANARY_" not in apr_row["email_payload_json"]
+        assert HOST_TOKEN not in apr_row["email_payload_json"]
+        assert "CANARY_" not in apr_row["decision_comment"]
+        assert HOST_TOKEN not in apr_row["decision_comment"]
+
+        outbox_row = conn.execute(
+            "SELECT recipient, subject, body FROM mock_outbox WHERE approval_id = ?;",
+            (apr_id,),
+        ).fetchone()
+        assert "CANARY_" not in outbox_row["subject"] and HOST_TOKEN not in outbox_row["subject"]
+        assert "CANARY_" not in outbox_row["body"] and HOST_TOKEN not in outbox_row["body"]
+    finally:
+        conn.close()
+
+    raw_log = cfg.audit_log_path.read_text(encoding="utf-8")
+    assert "CANARY_" not in raw_log
+    assert HOST_TOKEN not in raw_log
+
+
+def test_corrupted_yaml_returns_503_with_audit_and_auth_first_aud05(tmp_path: Path) -> None:
+    policy_file = tmp_path / "policy_corrupt.yaml"
+    policy_file.write_text(
+        (REPO_ROOT / "policies" / "policy_v1.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    client, cfg = _make_client(tmp_path, policy_path=policy_file)
+
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-corrupt",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "s", "body": "b"},
+            "idempotency_key": "k-corrupt",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+
+    # Corrupt YAML on disk.
+    policy_file.write_text("policy_version: [unclosed", encoding="utf-8")
+
+    # 1. Tool invoke fails closed with structured 503 + fallback JSONL audit (zero path/secret leaks).
+    r_inv = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-corrupt",
+            "role": "ops_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "guide.md"},
+            "idempotency_key": "k-corrupt-2",
+        },
+    )
+    assert r_inv.status_code == 503
+    inv_body = r_inv.json()
+    assert inv_body["error"] == "INVALID_POLICY"
+    assert inv_body["message"] == "policy validation failed"
+    assert str(tmp_path) not in r_inv.text
+    assert HOST_TOKEN not in r_inv.text
+
+    # 2. Missing/invalid X-Host-Token STILL returns 403 BEFORE policy load!
+    r_unauth = client.post(
+        f"/v1/approvals/{apr_id}/decision",
+        headers={"X-Host-Token": BAD_TOKEN},
+        json={"decision": "approve"},
+    )
+    assert r_unauth.status_code == 403
+    assert r_unauth.json()["error_code"] == "INVALID_HOST_TOKEN"
+
+    # 3. Valid X-Host-Token under corrupted YAML returns structured 503 + fallback audit, 0 outbox.
+    r_dec = client.post(
+        f"/v1/approvals/{apr_id}/decision",
+        headers={"X-Host-Token": HOST_TOKEN},
+        json={"decision": "approve"},
+    )
+    assert r_dec.status_code == 503
+    dec_body = r_dec.json()
+    assert dec_body["error"] == "INVALID_POLICY"
+    assert dec_body["message"] == "policy validation failed"
+    assert str(tmp_path) not in r_dec.text
+
+    conn = get_connection(cfg.db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+    records = _read_jsonl_lines(cfg.audit_log_path)
+    assert len(records) == 4
+    assert records[1]["http_status"] == 503
+    assert records[1]["policy_version"] == "unknown"
+    assert records[1]["decision"] == "DENY"
+    assert records[1]["reason"] == "INVALID_POLICY"
+    assert records[2]["http_status"] == 403
+    assert records[2]["reason"] == "INVALID_HOST_TOKEN"
+    assert records[3]["http_status"] == 503
+    assert records[3]["policy_version"] == "unknown"
+    assert records[3]["reason"] == "INVALID_POLICY"
+
+
+def test_decide_approval_rollback_writes_zero_phantom_audit_aud10(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, cfg = _make_client(tmp_path)
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-rollback-audit",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "s", "body": "b"},
+            "idempotency_key": "k-rb",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+    lines_before = len(_read_jsonl_lines(cfg.audit_log_path))
+
+    def _boom(*args: object, **kwargs: object) -> int:
+        raise RuntimeError("injected sqlite commit failure")
+
+    monkeypatch.setattr(approvals_mod, "insert_mock_outbox", _boom)
+
+    with pytest.raises(RuntimeError, match="injected sqlite commit failure"):
+        client.post(
+            f"/v1/approvals/{apr_id}/decision",
+            headers={"X-Host-Token": HOST_TOKEN},
+            json={"decision": "approve"},
+        )
+
+    # DB rolled back cleanly AND zero phantom audit lines were appended.
+    assert client.get(f"/v1/approvals/{apr_id}").json()["status"] == "PENDING_APPROVAL"
+    assert len(_read_jsonl_lines(cfg.audit_log_path)) == lines_before
+
+
+def test_decide_approval_missing_session_fails_closed_aud11(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-orphan-test",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "s", "body": "b"},
+            "idempotency_key": "k-orphan",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+
+    # Simulate missing session row with FK disabled on a maintenance connection.
+    conn = get_connection(cfg.db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF;")
+        conn.execute("DELETE FROM sessions WHERE session_id = 'sess-orphan-test';")
+    finally:
+        conn.close()
+
+    r_dec = client.post(
+        f"/v1/approvals/{apr_id}/decision",
+        headers={"X-Host-Token": HOST_TOKEN},
+        json={"decision": "approve"},
+    )
+    assert r_dec.status_code == 403
+    body = r_dec.json()
+    assert body["error_code"] == "SESSION_NOT_FOUND"
+    assert body["status"] == "REJECTED"
+
+    conn = get_connection(cfg.db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 0
+        row = conn.execute(
+            "SELECT status, reason FROM approvals WHERE approval_id = ?;", (apr_id,)
+        ).fetchone()
+        assert row["status"] == "REJECTED"
+        assert row["reason"] == "SESSION_NOT_FOUND"
+    finally:
+        conn.close()
+
+
+def test_decision_auth_before_body_validation_and_email_args_aud12(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
+
+    # 1. Missing X-Host-Token + invalid schema body -> 403 (NOT 422).
+    r_bad_schema_unauth = client.post(
+        "/v1/approvals/apr-any/decision",
+        json={"decision": "not_a_valid_choice", "unknown_field": 123},
+    )
+    assert r_bad_schema_unauth.status_code == 403
+    assert r_bad_schema_unauth.json()["error_code"] == "INVALID_HOST_TOKEN"
+
+    # 2. Missing X-Host-Token + syntactically invalid JSON -> 403 (NOT 422).
+    r_bad_json_unauth = client.post(
+        "/v1/approvals/apr-any/decision",
+        content=b"{not-valid-json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert r_bad_json_unauth.status_code == 403
+    assert r_bad_json_unauth.json()["error_code"] == "INVALID_HOST_TOKEN"
+
+    # 3. Valid X-Host-Token + invalid body with CANARY -> sanitized audited 422.
+    r_422 = client.post(
+        "/v1/approvals/apr-any/decision",
+        headers={"X-Host-Token": HOST_TOKEN},
+        json={"decision": "maybe", "comment": f"CANARY_DEC_422_{HOST_TOKEN}"},
+    )
+    assert r_422.status_code == 422
+    assert "CANARY_" not in r_422.text
+    assert HOST_TOKEN not in r_422.text
+    assert '"input"' not in r_422.text
+
+    # 4. send_email extra key and malformed recipient rejected with 400 INVALID_ARGUMENTS.
+    r_extra = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-email-args",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {
+                "recipient": "ops@example.com",
+                "subject": "s",
+                "body": "b",
+                "cc": "leak@example.com",
+            },
+            "idempotency_key": "k-ea-1",
+        },
+    )
+    assert r_extra.status_code == 400
+    assert r_extra.json()["error_code"] == "INVALID_ARGUMENTS"
+
+    r_bad_rcpt = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-email-args",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "not-an-email", "subject": "s", "body": "b"},
+            "idempotency_key": "k-ea-2",
+        },
+    )
+    assert r_bad_rcpt.status_code == 400
+    assert r_bad_rcpt.json()["error_code"] == "INVALID_ARGUMENTS"
+
+    records = _read_jsonl_lines(cfg.audit_log_path)
+    assert records[0]["http_status"] == 403
+    assert records[1]["http_status"] == 403
+    assert records[2]["http_status"] == 422
+    assert records[2]["reason"] == "VALIDATION_ERROR"
+
+
+def test_concurrent_dual_approve_race_a01_aud28(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
+    gateway = client.app.state.gateway  # type: ignore[attr-defined]
+
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-dual-approve",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "Dual", "body": "Once"},
+            "idempotency_key": "k-dual-approve",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+
+    workers = 4
+    barrier = threading.Barrier(workers)
+
+    def _approve(_: int) -> tuple[int, dict[str, object]]:
+        barrier.wait(timeout=5.0)
+        resp = client.post(
+            f"/v1/approvals/{apr_id}/decision",
+            headers={"X-Host-Token": HOST_TOKEN},
+            json={"decision": "approve", "comment": "concurrent host approve"},
+        )
+        return resp.status_code, resp.json()
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_approve, range(workers)))
+
+    statuses = [s for s, _ in results]
+    assert statuses.count(200) == 1
+    assert statuses.count(409) == workers - 1
+    assert gateway.tool_exec_count["send_email"] == 1
+
+    conn = get_connection(cfg.db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 1
+    finally:
+        conn.close()

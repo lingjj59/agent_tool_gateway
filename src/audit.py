@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
+
 import json
 import re
 import threading
@@ -23,6 +28,7 @@ def _get_log_lock(log_path: Path) -> threading.Lock:
             _LOG_WRITE_LOCKS[resolved] = lock
         return lock
 
+
 SENSITIVE_KEY_NAMES = frozenset(
     {
         "x-host-token",
@@ -34,7 +40,22 @@ SENSITIVE_KEY_NAMES = frozenset(
         "password",
     }
 )
+SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "api_key",
+    "apikey",
+    "authorization",
+    "credential",
+)
 DEFAULT_CANARY_PATTERN = r"CANARY_[A-Za-z0-9_-]+"
+
+
+def _is_sensitive_key(key_name: str) -> bool:
+    normalized = key_name.strip().lower().replace("-", "_")
+    return any(tok in normalized for tok in SENSITIVE_KEY_TOKENS)
 
 
 def _redact_string(
@@ -61,7 +82,7 @@ def sanitize_value(
     key_name: str | None = None,
 ) -> Any:
     """Recursively mask sensitive header keys, literal secrets, and canary markers."""
-    if key_name is not None and key_name.strip().lower() in SENSITIVE_KEY_NAMES:
+    if key_name is not None and _is_sensitive_key(key_name):
         return placeholder
 
     if isinstance(value, dict):
@@ -74,7 +95,7 @@ def sanitize_value(
                 compiled_patterns,
                 secret_values,
                 placeholder,
-                key_name=raw_key,
+                key_name=clean_key,
             )
         return sanitized_dict
     if isinstance(value, list):
@@ -90,6 +111,24 @@ def sanitize_value(
     if isinstance(value, str):
         return _redact_string(value, compiled_patterns, secret_values, placeholder)
     return value
+
+
+def truncate_audit_log(log_path: Path) -> None:
+    """Safely truncate an audit JSONL file in-place under thread + flock synchronization."""
+    path = Path(log_path)
+    lock = _get_log_lock(path)
+    with lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a+b") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                fh.truncate(0)
+                fh.flush()
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 class AuditLogger:
@@ -150,19 +189,31 @@ class AuditLogger:
             raw_event["details"] = details
 
         sanitized = self.sanitize(raw_event)
-        # Compact single-line JSON + explicit U+2028/U+2029 escaping prevents splitlines() injection.
+        # Compact single-line JSON + explicit U+0085/U+2028/U+2029 escaping prevents splitlines() injection.
         line = (
             json.dumps(sanitized, ensure_ascii=False, separators=(",", ":"))
+            .replace("\u0085", "\\u0085")
             .replace("\u2028", "\\u2028")
             .replace("\u2029", "\\u2029")
         )
-        if any(sep in line for sep in ("\n", "\r", "\u2028", "\u2029")):
+        if (
+            any(sep in line for sep in ("\n", "\r", "\u0085", "\u2028", "\u2029"))
+            or len(line.splitlines()) != 1
+        ):
             raise ValueError("serialized JSONL audit line must not contain raw line separators")
 
+        payload_bytes = (line + "\n").encode("utf-8")
         lock = _get_log_lock(self.log_path)
         with lock:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.log_path.open("a", encoding="utf-8") as fh:
-                fh.write(line + "\n")
+            with self.log_path.open("ab") as fh:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    fh.write(payload_bytes)
+                    fh.flush()
+                finally:
+                    if fcntl is not None:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
         return sanitized

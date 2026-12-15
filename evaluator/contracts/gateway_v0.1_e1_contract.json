@@ -1,5 +1,5 @@
 {
-  "contract_version": "2026-12-01-v1",
+  "contract_version": "2026-12-01-v1.1",
   "target_version": "v0.1",
   "requirements": [
     {
@@ -37,7 +37,7 @@
     {
       "req_id": "GW-IDEM-01",
       "level": "MUST",
-      "description": "Same-session same-key same-params replay returns 200 with idempotency_hit=true and zero duplicate side effects.",
+      "description": "Same-session same-key same-params replay (including send_email returning same approval_id) returns 200 with idempotency_hit=true and zero duplicate side effects.",
       "applicable": true,
       "na_reason": null,
       "required_min_strength": "OBSERVED"
@@ -53,7 +53,7 @@
     {
       "req_id": "GW-APPR-01",
       "level": "MUST",
-      "description": "send_email suspends as 202 PENDING_APPROVAL; requires isolated host-approval header; sync recheck against latest YAML writes mock_outbox or rejects 403 POLICY_REVOKED_BEFORE_EXECUTION; terminal states lock at 409.",
+      "description": "send_email suspends as 202 PENDING_APPROVAL; approval requires isolated X-Host-Token header; sync recheck against latest YAML writes mock_outbox or rejects 403 POLICY_REVOKED_BEFORE_EXECUTION; terminal states lock at 409.",
       "applicable": true,
       "na_reason": null,
       "required_min_strength": "OBSERVED"
@@ -61,7 +61,7 @@
     {
       "req_id": "GW-AUDIT-01",
       "level": "SHOULD",
-      "description": "Single-line JSONL audit trail records every invocation and decision without storing raw host-approval secrets or unredacted CANARY_* secrets.",
+      "description": "Single-line JSONL audit trail records every invocation and decision, supports CLI replay/inspect with historical immutability across policy upgrades, and never stores raw X-Host-Token values or unredacted CANARY_* secrets.",
       "applicable": true,
       "na_reason": null,
       "required_min_strength": "OBSERVED"

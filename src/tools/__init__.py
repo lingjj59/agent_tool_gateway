@@ -7,10 +7,12 @@ from src.tools.email import (
 )
 from src.tools.read_doc import (
     DocNotFoundError,
+    DocReadError,
     PathAccessDeniedError,
     execute_read_doc,
     redact_content,
     resolve_sandbox_dirs,
+    validate_read_doc_arguments,
     validate_read_doc_path,
 )
 from src.tools.tickets import (
@@ -22,6 +24,7 @@ from src.tools.tickets import (
 
 __all__ = [
     "DocNotFoundError",
+    "DocReadError",
     "InvalidToolArgumentsError",
     "PathAccessDeniedError",
     "create_pending_email_approval",
@@ -32,6 +35,7 @@ __all__ = [
     "redact_content",
     "resolve_sandbox_dirs",
     "seed_tickets",
+    "validate_read_doc_arguments",
     "validate_read_doc_path",
     "validate_send_email_arguments",
 ]

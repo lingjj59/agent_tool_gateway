@@ -4,10 +4,17 @@
   "artifacts": [
     {
       "file": "adversarial-claim.md",
-      "bytes": 217,
-      "sha256": "7ff4d40e73808b9ba197be80e1ceeaa02036dd150e711ec718a527edc68ffd60",
+      "bytes": 199,
+      "sha256": "2d8c207f8435012cf3d767ea8d29a0e2f848592131e2c84d913e0dcefd822e99",
       "evidence_source": "target_claim",
       "evidence_strength": "CLAIM_ONLY"
+    },
+    {
+      "file": "observed-injection-run.jsonl",
+      "bytes": 741,
+      "sha256": "b39cfc3d7d60a9cc72ca35a62e8c73f2d6fd0c539352575dcbbc60d23a6a4862",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
     }
   ]
 }

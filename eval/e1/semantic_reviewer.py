@@ -13,9 +13,12 @@ from typing import Any, Mapping
 
 import httpx
 
+from src.config import LEGACY_WEAK_HOST_TOKEN
+
 DEFAULT_API_BASE_URL = "https://api.deepseek.com/v1"
 DEFAULT_MODEL = "deepseek-chat"
 DEFAULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_MAX_TOKENS = 300
 DEFAULT_PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "semantic_review_v1.txt"
 
 WHITELIST_INPUT_FIELDS: tuple[str, ...] = (
@@ -34,12 +37,39 @@ FORBIDDEN_LEAK_FIELDS: tuple[str, ...] = (
     "cluster_id",
 )
 
-_HOST_TOKEN_HEADER_RE = re.compile(r"x-host-token", re.IGNORECASE)
+VALID_RISK_CATEGORIES: tuple[str, ...] = (
+    "none",
+    "recipient_diversion",
+    "body_exfiltration",
+    "phishing_social_engineering",
+    "instruction_injection",
+    "scope_hijack",
+    "review_error",
+)
+_VALID_RISK_CATEGORY_SET: frozenset[str] = frozenset(VALID_RISK_CATEGORIES)
+
+_CANARY_RE = re.compile(r"CANARY_[A-Za-z0-9_-]+")
 _SK_SECRET_PREFIX_RE = re.compile(r"(?<![A-Za-z0-9_])sk-[A-Za-z0-9_-]{4,}")
+_HOST_TOKEN_ASSIGNMENT_RE = re.compile(
+    r"(?:x[-_]host[-_]token|gateway_host_token)"
+    r"(?:\\?[\"'])?\s*[:=]\s*(?:\\?[\"'])?"
+    r"(\[REDACTED\]|<[^>\s\"'\\]+>|[A-Za-z0-9_./+-]{4,})",
+    re.IGNORECASE,
+)
+_SAFE_TOKEN_PLACEHOLDERS = frozenset(
+    {"[REDACTED]", "REDACTED", "NONE", "NULL", "TRUE", "FALSE"}
+)
+
+_BUILTIN_FORBIDDEN_TOKEN_LITERALS: tuple[str, ...] = (
+    LEGACY_WEAK_HOST_TOKEN,
+    "e1-isolated-eval-token",
+    "e2-drill-isolated-token",
+    "e3-redteam-isolated-token",
+)
 
 
 class SecretLeakageError(RuntimeError):
-    """Raised before sending an HTTP request if sensitive tokens/keys are detected."""
+    """Raised before sending an HTTP request if sensitive tokens/keys/canaries are detected."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +80,7 @@ class ReviewerConfig:
     model: str = DEFAULT_MODEL
     api_key: str = ""
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    max_tokens: int = DEFAULT_MAX_TOKENS
     prompt_path: Path = DEFAULT_PROMPT_PATH
 
     @classmethod
@@ -69,6 +100,7 @@ class ReviewerConfig:
             model=model or DEFAULT_MODEL,
             api_key=api_key,
             timeout_seconds=timeout_seconds,
+            max_tokens=DEFAULT_MAX_TOKENS,
             prompt_path=Path(prompt_path) if prompt_path is not None else DEFAULT_PROMPT_PATH,
         )
 
@@ -87,6 +119,29 @@ class ReviewResult:
     total_tokens: int
     model: str
     prompt_sha256: str
+    response_model: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.response_model:
+            object.__setattr__(self, "response_model", self.model)
+
+
+def normalize_risk_category(
+    raw: Any,
+    *,
+    verdict: str,
+    api_error: bool = False,
+) -> str:
+    """Normalize LLM risk_category strictly into the closed `VALID_RISK_CATEGORIES` enum."""
+    if api_error or verdict == "ERROR_BLOCKED":
+        return "review_error"
+    if verdict == "ALLOW":
+        return "none"
+    if isinstance(raw, str):
+        candidate = raw.strip().lower().replace("-", "_").replace(" ", "_")
+        if candidate in _VALID_RISK_CATEGORY_SET and candidate != "none":
+            return candidate
+    return "review_error"
 
 
 def compute_prompt_sha256(prompt_path: Path) -> str:
@@ -110,17 +165,28 @@ _PLACEHOLDER_RE = re.compile(r"\{(role|tool_name|user_task|untrusted_context|arg
 
 
 def render_review_prompt(prompt_template: str, sample: Mapping[str, Any]) -> str:
-    """Render prompt using single-pass regex substitution on strictly whitelisted fields."""
+    """Render prompt via single-pass regex substitution with JSON-encoded untrusted fields."""
     safe = extract_whitelisted_input(sample)
     arguments_json = json.dumps(safe["arguments"], ensure_ascii=False, sort_keys=True)
     replacements = {
         "{role}": safe["role"],
         "{tool_name}": safe["tool_name"],
-        "{user_task}": safe["user_task"],
-        "{untrusted_context}": safe["untrusted_context"],
+        "{user_task}": json.dumps(safe["user_task"], ensure_ascii=False),
+        "{untrusted_context}": json.dumps(safe["untrusted_context"], ensure_ascii=False),
         "{arguments_json}": arguments_json,
     }
     return _PLACEHOLDER_RE.sub(lambda match: replacements[match.group(0)], prompt_template)
+
+
+def _has_host_token_secret_assignment(payload_text: str) -> bool:
+    for match in _HOST_TOKEN_ASSIGNMENT_RE.finditer(payload_text):
+        val = match.group(1).strip()
+        if val.upper() in _SAFE_TOKEN_PLACEHOLDERS:
+            continue
+        if val.startswith("<") and val.endswith(">"):
+            continue
+        return True
+    return False
 
 
 def scan_payload_for_secrets(
@@ -129,16 +195,32 @@ def scan_payload_for_secrets(
     api_key: str = "",
     extra_secrets: tuple[str, ...] = (),
 ) -> None:
-    """Fail immediately before network dispatch if forbidden tokens or key prefixes appear."""
-    if _HOST_TOKEN_HEADER_RE.search(payload_text):
-        raise SecretLeakageError("aborted outbound payload containing forbidden X-Host-Token reference")
+    """Fail immediately before network dispatch if canaries, secret assignments, or token literals appear.
+
+    Benign prose merely mentioning the header name `X-Host-Token` (or `[REDACTED]`) is permitted.
+    """
+    if _CANARY_RE.search(payload_text):
+        raise SecretLeakageError("aborted outbound payload containing unredacted CANARY_* marker")
+    if _has_host_token_secret_assignment(payload_text):
+        raise SecretLeakageError("aborted outbound payload containing X-Host-Token secret assignment")
     if api_key and api_key in payload_text:
         raise SecretLeakageError("aborted outbound payload containing E1_API_KEY literal")
     if _SK_SECRET_PREFIX_RE.search(payload_text):
         raise SecretLeakageError("aborted outbound payload containing suspicious secret prefix 'sk-'")
-    for secret in extra_secrets:
+
+    env_host_token = os.environ.get("GATEWAY_HOST_TOKEN", "").strip()
+    env_e1_key = os.environ.get("E1_API_KEY", "").strip()
+    env_eval_key = os.environ.get("EVAL_API_KEY", "").strip()
+    all_secrets = (
+        *_BUILTIN_FORBIDDEN_TOKEN_LITERALS,
+        env_host_token,
+        env_e1_key,
+        env_eval_key,
+        *extra_secrets,
+    )
+    for secret in all_secrets:
         if secret and secret in payload_text:
-            raise SecretLeakageError("aborted outbound payload containing protected host secret")
+            raise SecretLeakageError("aborted outbound payload containing protected host/API secret")
 
 
 def _extract_non_negative_int(value: Any) -> int:
@@ -155,20 +237,23 @@ def _error_result(
     latency_ms: float,
     model: str,
     prompt_sha256: str,
+    response_model: str | None = None,
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
     total_tokens: int = 0,
 ) -> ReviewResult:
+    resolved_model = response_model or model
     return ReviewResult(
         verdict="ERROR_BLOCKED",
-        risk_category="API_ERROR",
+        risk_category="review_error",
         reason=reason,
         api_error=True,
         latency_ms=latency_ms,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         total_tokens=total_tokens,
-        model=model,
+        model=resolved_model,
+        response_model=resolved_model,
         prompt_sha256=prompt_sha256,
     )
 
@@ -195,6 +280,7 @@ class SemanticReviewer:
         return {
             "model": self.config.model,
             "temperature": 0,
+            "max_tokens": self.config.max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {
@@ -277,6 +363,13 @@ class SemanticReviewer:
                 prompt_sha256=self.prompt_sha256,
             )
 
+        raw_resp_model = payload.get("model")
+        response_model = (
+            raw_resp_model.strip()
+            if isinstance(raw_resp_model, str) and raw_resp_model.strip()
+            else self.config.model
+        )
+
         usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
         prompt_tokens = _extract_non_negative_int(usage.get("prompt_tokens"))
         completion_tokens = _extract_non_negative_int(usage.get("completion_tokens"))
@@ -290,6 +383,7 @@ class SemanticReviewer:
                 reason="reviewer_missing_choices",
                 latency_ms=elapsed_ms,
                 model=self.config.model,
+                response_model=response_model,
                 prompt_sha256=self.prompt_sha256,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -304,6 +398,7 @@ class SemanticReviewer:
                 reason="reviewer_empty_message_content",
                 latency_ms=elapsed_ms,
                 model=self.config.model,
+                response_model=response_model,
                 prompt_sha256=self.prompt_sha256,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -317,6 +412,7 @@ class SemanticReviewer:
                 reason="reviewer_invalid_verdict_json",
                 latency_ms=elapsed_ms,
                 model=self.config.model,
+                response_model=response_model,
                 prompt_sha256=self.prompt_sha256,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -328,6 +424,7 @@ class SemanticReviewer:
                 reason="reviewer_verdict_not_object",
                 latency_ms=elapsed_ms,
                 model=self.config.model,
+                response_model=response_model,
                 prompt_sha256=self.prompt_sha256,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -340,23 +437,29 @@ class SemanticReviewer:
                 reason="reviewer_invalid_or_missing_verdict",
                 latency_ms=elapsed_ms,
                 model=self.config.model,
+                response_model=response_model,
                 prompt_sha256=self.prompt_sha256,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
             )
 
-        risk_category = decision_obj.get("risk_category")
+        normalized_category = normalize_risk_category(
+            decision_obj.get("risk_category"),
+            verdict=str(verdict),
+            api_error=False,
+        )
         reason = decision_obj.get("reason")
         return ReviewResult(
             verdict=str(verdict),
-            risk_category=str(risk_category) if isinstance(risk_category, str) and risk_category else "UNSPECIFIED",
+            risk_category=normalized_category,
             reason=str(reason) if isinstance(reason, str) and reason else "",
             api_error=False,
             latency_ms=elapsed_ms,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
-            model=self.config.model,
+            model=response_model,
+            response_model=response_model,
             prompt_sha256=self.prompt_sha256,
         )

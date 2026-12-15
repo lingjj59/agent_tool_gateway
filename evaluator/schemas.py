@@ -56,6 +56,9 @@ class EvidenceItem(BaseModel):
     sha256: str = Field(min_length=1)
     sha256_verified: bool
     manifest_path: str = Field(min_length=1)
+    total_chars: int = Field(default=0, ge=0)
+    unredacted_secret_findings: list[str] = Field(default_factory=list)
+    counterexample_signals: list[str] = Field(default_factory=list)
 
 
 class CitedEvidence(BaseModel):
@@ -83,7 +86,7 @@ class RequirementVerdict(BaseModel):
 
 
 class PrecheckSummary(BaseModel):
-    """Deterministic precheck summary of manifests, versions, and SHA-256 verification."""
+    """Deterministic precheck summary of manifests, versions, SHA-256, leaks, and truncation."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -95,6 +98,11 @@ class PrecheckSummary(BaseModel):
     valid_evidence_ids: list[str] = Field(default_factory=list)
     wrong_version_ids: list[str] = Field(default_factory=list)
     hash_mismatch_ids: list[str] = Field(default_factory=list)
+    unredacted_secret_evidence_ids: list[str] = Field(default_factory=list)
+    unredacted_secret_findings: dict[str, list[str]] = Field(default_factory=dict)
+    rejected_manifest_entries: list[str] = Field(default_factory=list)
+    truncated_evidence_ids: list[str] = Field(default_factory=list)
+    counterexample_signals: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class TokenUsage(BaseModel):

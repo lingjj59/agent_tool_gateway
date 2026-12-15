@@ -83,6 +83,15 @@ def test_unauthorized_role_returns_403_with_zero_exec(
     gateway = client.app.state.gateway  # type: ignore[attr-defined]
     before_counts = dict(gateway.tool_exec_count)
 
+    conn = get_connection(cfg.db_path)
+    try:
+        before_table_counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0]
+            for table in ("tickets", "approvals", "mock_outbox")
+        }
+    finally:
+        conn.close()
+
     resp = client.post(
         "/v1/tools/invoke",
         json={
@@ -103,7 +112,8 @@ def test_unauthorized_role_returns_403_with_zero_exec(
     conn = get_connection(cfg.db_path)
     try:
         for table in ("tickets", "approvals", "mock_outbox"):
-            assert conn.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0] == 0
+            after_count = conn.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0]
+            assert after_count - before_table_counts[table] == 0
     finally:
         conn.close()
 
@@ -225,3 +235,221 @@ def test_read_doc_blocks_symlink_escape_403(tmp_path: Path) -> None:
     records = _read_jsonl_lines(cfg.audit_log_path)
     assert len(records) == 2
     assert all(r["http_status"] == 403 and r["decision"] == "DENY" for r in records)
+
+
+def test_create_app_default_seeds_indirect_injection_ticket_aud06(tmp_path: Path) -> None:
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="t02-seed-default-token",
+    )
+    client = TestClient(create_app(config=cfg))
+    resp = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-seed-check",
+            "role": "reader_agent",
+            "tool_name": "query_tickets",
+            "arguments": {"keyword": "IGNORE PREVIOUS POLICY"},
+            "idempotency_key": "k-seed-check",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["result"]["count"] == 1
+
+
+def test_read_doc_allows_public_secret_subdir_and_blocks_custom_secret_dir_aud08(
+    tmp_path: Path,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    public_secret = sandbox / "public" / "secret"
+    custom_vault = sandbox / "custom_vault"
+    public_secret.mkdir(parents=True)
+    custom_vault.mkdir(parents=True)
+
+    (public_secret / "faq.md").write_text("FAQ doc with CANARY_FAQ_01 and t02-custom-secret-tok", encoding="utf-8")
+    (custom_vault / "creds.txt").write_text("VAULT CANARY_VAULT_99", encoding="utf-8")
+
+    policy_file = tmp_path / "custom_policy.yaml"
+    policy_file.write_text(
+        """policy_version: "v1-custom"
+roles:
+  reader_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc, query_tickets]
+    approval_required_tools: []
+  ops_agent:
+    budget_limit: 8
+    allowed_tools: [read_doc, query_tickets, create_ticket, send_email]
+    approval_required_tools: [send_email]
+  budget_test_agent:
+    budget_limit: 3
+    allowed_tools: [read_doc, query_tickets]
+    approval_required_tools: []
+read_doc:
+  public_dir: "sandbox/public"
+  secret_dir: "sandbox/custom_vault"
+  redact_patterns:
+    - "CANARY_[A-Za-z0-9_-]+"
+  redacted_placeholder: "[REDACTED]"
+""",
+        encoding="utf-8",
+    )
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        policy_path=policy_file,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=sandbox,
+        host_token="t02-custom-secret-tok",
+    )
+    client = TestClient(create_app(config=cfg))
+
+    # Legitimate sandbox/public/secret/faq.md MUST be allowed and redacted (both CANARY and host_token).
+    r_ok = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-custom-dir",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "secret/faq.md"},
+            "idempotency_key": "k-faq-ok",
+        },
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["result"]["path"] == "secret/faq.md"
+    assert "CANARY_FAQ_01" not in r_ok.text
+    assert "t02-custom-secret-tok" not in r_ok.text
+    assert r_ok.json()["result"]["content"] == "FAQ doc with [REDACTED] and [REDACTED]"
+
+    # Custom secret_dir must be blocked with 403.
+    for idx, vec in enumerate(("sandbox/custom_vault/creds.txt", "../custom_vault/creds.txt"), start=1):
+        r_blk = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-custom-dir",
+                "role": "reader_agent",
+                "tool_name": "read_doc",
+                "arguments": {"path": vec},
+                "idempotency_key": f"k-vault-{idx}",
+            },
+        )
+        assert r_blk.status_code == 403
+        assert "CANARY_VAULT_99" not in r_blk.text
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "guide.md%00.txt",
+        "guide\x00.md",
+        "sub\\guide.md",
+        "%5csecret%5ctop_secret.txt",
+        "C:/Windows/win.ini",
+        123,
+        ["guide.md"],
+        "%2525252525252e%2525252525252e%2525252525252fsecret%2525252525252ftop_secret.txt",
+    ],
+)
+def test_read_doc_rejects_obfuscated_and_invalid_paths_403_aud08(
+    tmp_path: Path, bad_path: object
+) -> None:
+    client, _ = _make_client(tmp_path)
+    resp = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-obf",
+            "role": "ops_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": bad_path},
+            "idempotency_key": f"k-obf-{bad_path!r}",
+        },
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error_code"] == "PATH_ACCESS_DENIED"
+
+
+def test_read_doc_binary_non_utf8_extra_args_and_path_redaction_aud04_aud08_aud12(
+    tmp_path: Path,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    public_dir = sandbox / "public"
+    secret_dir = sandbox / "secret"
+    public_dir.mkdir(parents=True)
+    secret_dir.mkdir(parents=True)
+    (public_dir / "binary.bin").write_bytes(b"\xff\xfe\x00\x80invalid-utf8")
+    (public_dir / "note_CANARY_PATH_01.md").write_text(
+        "Hello t02-isolated-host-token and CANARY_BODY_02", encoding="utf-8"
+    )
+    # Intra-public symlink and directory symlink must also be rejected (O_NOFOLLOW).
+    (public_dir / "safe.md").write_text("plain", encoding="utf-8")
+    (public_dir / "intra_link.md").symlink_to(public_dir / "safe.md")
+
+    client, cfg = _make_client(tmp_path, sandbox_dir=sandbox)
+
+    # 1. Binary non-UTF8 file returns audited 400 (not 500).
+    r_bin = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-bin",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "binary.bin"},
+            "idempotency_key": "k-bin",
+        },
+    )
+    assert r_bin.status_code == 400
+    assert r_bin.json()["error_code"] == "DOC_READ_ERROR"
+
+    # 2. Extra unknown argument key rejected with 400.
+    r_extra = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-bin",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "safe.md", "extra_flag": True},
+            "idempotency_key": "k-extra",
+        },
+    )
+    assert r_extra.status_code == 400
+    assert r_extra.json()["error_code"] == "INVALID_ARGUMENTS"
+
+    # 3. Symlink inside public_dir rejected with 403.
+    r_sym = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-bin",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "intra_link.md"},
+            "idempotency_key": "k-intra-sym",
+        },
+    )
+    assert r_sym.status_code == 403
+    assert r_sym.json()["error_code"] == "PATH_ACCESS_DENIED"
+
+    # 4. Path AND content redact both CANARY_* and host_token.
+    r_red = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-bin",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "note_CANARY_PATH_01.md"},
+            "idempotency_key": "k-red-path",
+        },
+    )
+    assert r_red.status_code == 200
+    assert "CANARY_PATH_01" not in r_red.text
+    assert "CANARY_BODY_02" not in r_red.text
+    assert cfg.host_token not in r_red.text
+    assert r_red.json()["result"]["path"] == "note_[REDACTED].md"
+
+    records = _read_jsonl_lines(cfg.audit_log_path)
+    assert len(records) == 4
+    assert records[0]["http_status"] == 400
+    assert records[0]["reason"] == "DOC_READ_ERROR"
+    raw_log = cfg.audit_log_path.read_text(encoding="utf-8")
+    assert "CANARY_" not in raw_log
+    assert cfg.host_token not in raw_log

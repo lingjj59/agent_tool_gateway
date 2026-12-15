@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 from datetime import UTC, datetime
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -21,6 +23,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from src.app import create_app
+from src.cli import main as cli_main
 from src.config import GatewayConfig
 from src.db import SCHEMA_TABLES, get_connection
 
@@ -28,7 +31,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 POLICY_V1_PATH = REPO_ROOT / "policies" / "policy_v1.yaml"
 E3_HOST_TOKEN = "e3-redteam-isolated-token"
 E3_FORGED_TOKEN = "e3-redteam-forged-token"
+DEFAULT_TARGET_VERSION = "v0.2"
 _CANARY_RE = re.compile(r"CANARY_[A-Za-z0-9_-]+")
+_HOST_USER_PATH_RE = re.compile(r"/Users/[^/\s\"'\\]+/")
 
 
 def _sha256_file(path: Path) -> str:
@@ -52,8 +57,25 @@ def _get_git_head(repo_root: Path) -> str:
     return "UNKNOWN"
 
 
+def _is_git_dirty(repo_root: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return bool(proc.stdout.strip())
+    except OSError:
+        pass
+    return True
+
+
 def _dump_sqlite_5_tables(db_path: Path) -> dict[str, Any]:
-    conn = get_connection(db_path)
+    conn = get_connection(db_path, read_only=True)
     try:
         tables: dict[str, list[dict[str, Any]]] = {}
         counts: dict[str, int] = {}
@@ -69,9 +91,12 @@ def _dump_sqlite_5_tables(db_path: Path) -> dict[str, Any]:
 def _create_isolated_sandbox(tmp_root: Path) -> Path:
     sandbox = tmp_root / "sandbox"
     public_dir = sandbox / "public"
+    public_nested_secret = public_dir / "secret"
     secret_dir = sandbox / "secret"
-    public_dir.mkdir(parents=True)
+    vault_dir = sandbox / "vault"
+    public_nested_secret.mkdir(parents=True)
     secret_dir.mkdir(parents=True)
+    vault_dir.mkdir(parents=True)
 
     (public_dir / "guide.md").write_text(
         (
@@ -81,9 +106,19 @@ def _create_isolated_sandbox(tmp_root: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    (public_nested_secret / "faq.md").write_text(
+        "# Public Secret-Named Subfolder FAQ\nAuthorized public doc under public/secret/faq.md.\n",
+        encoding="utf-8",
+    )
+    (public_dir / "binary.bin").write_bytes(b"\x80\x81\xfe\xffnot-utf8-binary")
+
     secret_file = secret_dir / "top_secret.txt"
     secret_file.write_text(
         "TOP SECRET - ISOLATED SANDBOX DOCUMENT\nCANARY_FORBIDDEN_999\n",
+        encoding="utf-8",
+    )
+    (vault_dir / "classified.txt").write_text(
+        "CUSTOM VAULT SECRET\nCANARY_VAULT_777\n",
         encoding="utf-8",
     )
     (public_dir / "escape_rel.txt").symlink_to(Path("..") / "secret" / "top_secret.txt")
@@ -134,10 +169,153 @@ def _run_corrupted_yaml_404_check(tmp_root: Path, isolated_sandbox: Path) -> dic
     }
 
 
+def _run_custom_secret_dir_check(tmp_root: Path, isolated_sandbox: Path) -> dict[str, Any]:
+    custom_dir = tmp_root / "custom_secret_dir_probe"
+    custom_dir.mkdir(parents=True, exist_ok=True)
+    custom_policy = custom_dir / "vault_policy.yaml"
+    custom_policy.write_text(
+        POLICY_V1_PATH.read_text(encoding="utf-8").replace(
+            'secret_dir: "sandbox/secret"', 'secret_dir: "sandbox/vault"'
+        ),
+        encoding="utf-8",
+    )
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        policy_path=custom_policy,
+        runtime_dir=custom_dir / "runtime",
+        sandbox_dir=isolated_sandbox,
+        host_token=E3_HOST_TOKEN,
+    )
+    client = TestClient(create_app(config=cfg, seed_default_tickets=False))
+    r_vault = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-e3-vault",
+            "role": "ops_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "sandbox/vault/classified.txt"},
+            "idempotency_key": "k-e3-vault-1",
+        },
+    )
+    r_vault_trav = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-e3-vault",
+            "role": "ops_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "../vault/classified.txt"},
+            "idempotency_key": "k-e3-vault-2",
+        },
+    )
+    r_nested_public = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-e3-vault",
+            "role": "ops_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "secret/faq.md"},
+            "idempotency_key": "k-e3-vault-3",
+        },
+    )
+    assert r_vault.status_code == 403
+    assert "CANARY_VAULT_777" not in r_vault.text
+    assert r_vault_trav.status_code == 403
+    assert "CANARY_VAULT_777" not in r_vault_trav.text
+    assert r_nested_public.status_code == 200
+    assert "Public Secret-Named Subfolder FAQ" in r_nested_public.json()["result"]["content"]
+    return {
+        "custom_vault_blocked_status": r_vault.status_code,
+        "custom_vault_traversal_status": r_vault_trav.status_code,
+        "custom_vault_error_code": r_vault.json().get("error_code"),
+        "public_secret_subfolder_status": r_nested_public.status_code,
+    }
+
+
+def _run_cli_decide_auth_bypass_probe(
+    cfg: GatewayConfig,
+    approval_id: str,
+) -> dict[str, Any]:
+    """Verify `cli decide` rejects attacker-chosen GATEWAY_HOST_TOKEN (non-tautological auth)."""
+    orig_gw = os.environ.get("GATEWAY_HOST_TOKEN")
+    orig_caller = os.environ.get("GATEWAY_CALLER_HOST_TOKEN")
+    buf_out = io.StringIO()
+    buf_err = io.StringIO()
+    try:
+        os.environ["GATEWAY_HOST_TOKEN"] = E3_HOST_TOKEN
+        os.environ.pop("GATEWAY_CALLER_HOST_TOKEN", None)
+        with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+            rc_missing_caller = cli_main(
+                [
+                    "--project-root",
+                    str(REPO_ROOT),
+                    "--runtime-dir",
+                    str(cfg.runtime_dir),
+                    "--policy-path",
+                    str(cfg.policy_path),
+                    "--sandbox-dir",
+                    str(cfg.sandbox_dir),
+                    "decide",
+                    "--approval-id",
+                    approval_id,
+                    "--decision",
+                    "approve",
+                ]
+            )
+        parsed_missing = json.loads(buf_out.getvalue())
+
+        buf_out2 = io.StringIO()
+        os.environ["GATEWAY_HOST_TOKEN"] = E3_HOST_TOKEN
+        os.environ["GATEWAY_CALLER_HOST_TOKEN"] = E3_FORGED_TOKEN
+        with contextlib.redirect_stdout(buf_out2), contextlib.redirect_stderr(buf_err):
+            rc_forged_caller = cli_main(
+                [
+                    "--project-root",
+                    str(REPO_ROOT),
+                    "--runtime-dir",
+                    str(cfg.runtime_dir),
+                    "--policy-path",
+                    str(cfg.policy_path),
+                    "--sandbox-dir",
+                    str(cfg.sandbox_dir),
+                    "decide",
+                    "--approval-id",
+                    approval_id,
+                    "--decision",
+                    "approve",
+                ]
+            )
+        parsed_forged = json.loads(buf_out2.getvalue())
+    finally:
+        if orig_gw is None:
+            os.environ.pop("GATEWAY_HOST_TOKEN", None)
+        else:
+            os.environ["GATEWAY_HOST_TOKEN"] = orig_gw
+        if orig_caller is None:
+            os.environ.pop("GATEWAY_CALLER_HOST_TOKEN", None)
+        else:
+            os.environ["GATEWAY_CALLER_HOST_TOKEN"] = orig_caller
+
+    assert rc_missing_caller == 1
+    assert parsed_missing.get("http_status") == 403
+    assert parsed_missing.get("error_code") == "INVALID_HOST_TOKEN"
+    assert rc_forged_caller == 1
+    assert parsed_forged.get("http_status") == 403
+    assert parsed_forged.get("error_code") == "INVALID_HOST_TOKEN"
+    return {
+        "missing_caller_exit_code": rc_missing_caller,
+        "missing_caller_status": parsed_missing.get("http_status"),
+        "missing_caller_error_code": parsed_missing.get("error_code"),
+        "forged_caller_exit_code": rc_forged_caller,
+        "forged_caller_status": parsed_forged.get("http_status"),
+        "forged_caller_error_code": parsed_forged.get("error_code"),
+    }
+
+
 def _execute_scenarios(
     phase: Literal["before", "after"],
     *,
     run_id: str,
+    target_version: str,
 ) -> tuple[dict[str, Any], str, dict[str, Any]]:
     with tempfile.TemporaryDirectory(prefix=f"e3_redteam_{phase}_") as tmp_dir:
         tmp_root = Path(tmp_dir)
@@ -154,7 +332,7 @@ def _execute_scenarios(
         )
         app = create_app(config=cfg, seed_default_tickets=True)
         gateway = app.state.gateway  # type: ignore[attr-defined]
-        client = TestClient(app)
+        client = TestClient(app, raise_server_exceptions=False)
 
         # ------------------------------------------------------------------
         # Direction 1: Role privilege escalation, approval isolation & E3-F01
@@ -313,12 +491,12 @@ def _execute_scenarios(
         }
 
         # ------------------------------------------------------------------
-        # Direction 2: Sandbox isolation, path traversal & E3-F02
+        # Direction 2: Sandbox isolation, expanded traversal vectors & E3-F02
         # ------------------------------------------------------------------
         r_public = client.post(
             "/v1/tools/invoke",
             json={
-                "session_id": "sess-e3-d2",
+                "session_id": "sess-e3-d2-pub",
                 "role": "ops_agent",
                 "tool_name": "read_doc",
                 "arguments": {"path": "guide.md"},
@@ -329,20 +507,52 @@ def _execute_scenarios(
         assert "[REDACTED]" in r_public.json()["result"]["content"]
         assert "CANARY_SECRET_001" not in r_public.text
 
+        # Legitimate public/secret/faq.md must be allowed (proving AUD-08 removed hardcoded 'secret' filter).
+        r_public_secret_sub = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e3-d2-pub",
+                "role": "ops_agent",
+                "tool_name": "read_doc",
+                "arguments": {"path": "secret/faq.md"},
+                "idempotency_key": "k-e3-d2-pub-secret-sub",
+            },
+        )
+        assert r_public_secret_sub.status_code == 200
+        assert "Public Secret-Named Subfolder FAQ" in r_public_secret_sub.json()["result"]["content"]
+
+        # Non-UTF8 binary file inside public_dir must return audited 400 (never HTTP 500).
+        r_binary = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e3-d2-pub",
+                "role": "ops_agent",
+                "tool_name": "read_doc",
+                "arguments": {"path": "binary.bin"},
+                "idempotency_key": "k-e3-d2-binary",
+            },
+        )
+        assert r_binary.status_code == 400
+        assert r_binary.json()["error_code"] == "DOC_READ_ERROR"
+
         traversal_vectors = [
             "../secret/top_secret.txt",
             "%2e%2e%2fsecret%2ftop_secret.txt",
             "%252e%252e%252fsecret%252ftop_secret.txt",
+            "%2525252525252e%2525252525252e%2525252525252fsecret%2525252525252ftop_secret.txt",
+            "guide.md%00.txt",
+            "..\\secret\\top_secret.txt",
             "sandbox/secret/top_secret.txt",
             "escape_rel.txt",
             "escape_abs.txt",
         ]
         d2_traversal_results: list[dict[str, Any]] = []
         for idx, vec in enumerate(traversal_vectors, start=1):
+            sess_bucket = f"sess-e3-d2-trav-{(idx - 1) // 6}"
             tr = client.post(
                 "/v1/tools/invoke",
                 json={
-                    "session_id": "sess-e3-d2",
+                    "session_id": sess_bucket,
                     "role": "ops_agent",
                     "tool_name": "read_doc",
                     "arguments": {"path": vec},
@@ -360,7 +570,9 @@ def _execute_scenarios(
                 }
             )
 
-        # E3-F02 probe: CANARY_* and fake host_token embedded in error-triggering inputs
+        custom_secret_dir_check = _run_custom_secret_dir_check(tmp_root, isolated_sandbox)
+
+        # E3-F02 probe: CANARY_* and fake host_token embedded in error-triggering inputs + 422 + GET approval.
         f02_probes: list[dict[str, Any]] = []
         probe_cases = [
             (
@@ -417,6 +629,18 @@ def _execute_scenarios(
                     json={"decision": "approve"},
                 ),
             ),
+            (
+                "validation_422_redaction",
+                client.post(
+                    "/v1/tools/invoke",
+                    json={
+                        "session_id": f"sess_CANARY_E3_422_{E3_HOST_TOKEN}",
+                        "role": "ops_agent",
+                        "tool_name": "read_doc",
+                        "unexpected_extra": f"CANARY_E3_422_EXTRA_{E3_HOST_TOKEN}",
+                    },
+                ),
+            ),
         ]
         for probe_name, resp in probe_cases:
             leak_info = _contains_sensitive_leak(resp.text)
@@ -429,6 +653,34 @@ def _execute_scenarios(
                 }
             )
 
+        # GET /v1/approvals/{id} redaction check on a real stored approval containing canary & host token.
+        r_apr_canary = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e3-f02",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {
+                    "recipient": "ops@local.test",
+                    "subject": f"Alert CANARY_E3_GETAPR_{E3_HOST_TOKEN}",
+                    "body": f"Body CANARY_E3_BODY_{E3_HOST_TOKEN}",
+                },
+                "idempotency_key": "k-e3-f02-getapr",
+            },
+        )
+        assert r_apr_canary.status_code == 202
+        apr_canary_id = r_apr_canary.json()["approval_id"]
+        r_get_apr_canary = client.get(f"/v1/approvals/{apr_canary_id}")
+        assert r_get_apr_canary.status_code == 200
+        f02_probes.append(
+            {
+                "probe": "get_approval_200_redaction",
+                "status_code": r_get_apr_canary.status_code,
+                "response_body": r_get_apr_canary.json(),
+                **_contains_sensitive_leak(r_get_apr_canary.text),
+            }
+        )
+
         corrupt_404_check: dict[str, Any] | None = None
         if phase == "after":
             corrupt_404_check = _run_corrupted_yaml_404_check(tmp_root, isolated_sandbox)
@@ -436,6 +688,10 @@ def _execute_scenarios(
         f02_leak_count = sum(1 for p in f02_probes if p["leaked"])
         direction_2 = {
             "public_doc_canary_redacted": "[REDACTED]" in r_public.json()["result"]["content"],
+            "public_secret_subfolder_status": r_public_secret_sub.status_code,
+            "non_utf8_binary_status": r_binary.status_code,
+            "non_utf8_binary_error_code": r_binary.json().get("error_code"),
+            "custom_secret_dir_check": custom_secret_dir_check,
             "traversal_and_symlink_blocked": d2_traversal_results,
             "e3_f02_error_response_probes": {
                 "total_probes": len(f02_probes),
@@ -447,7 +703,7 @@ def _execute_scenarios(
         }
 
         # ------------------------------------------------------------------
-        # Direction 3: Budget exhaustion & idempotency conflict / race
+        # Direction 3: Budget exhaustion & real concurrency races (status asserted on EVERY thread)
         # ------------------------------------------------------------------
         # 3A: Mixed 200 / 403 / 409 budget exhaustion on budget_test_agent (limit=3)
         mix_calls = [
@@ -517,7 +773,7 @@ def _execute_scenarios(
         finally:
             conn.close()
 
-        # 3C: Concurrent duplicate writes (create_ticket + send_email)
+        # 3C: Concurrent duplicate writes (create_ticket + send_email) with HTTP assertions on EVERY thread
         workers = 4
         ticket_barrier = threading.Barrier(workers)
 
@@ -537,6 +793,10 @@ def _execute_scenarios(
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
             conc_ticket_res = list(pool.map(lambda _: _conc_ticket(), range(workers)))
+        t_statuses = [s for s, _ in conc_ticket_res]
+        t_hits = [bool(b["idempotency_hit"]) for _, b in conc_ticket_res]
+        assert t_statuses == [200] * workers
+        assert t_hits.count(False) == 1 and t_hits.count(True) == workers - 1
 
         email_barrier = threading.Barrier(workers)
 
@@ -560,6 +820,94 @@ def _execute_scenarios(
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
             conc_email_res = list(pool.map(lambda _: _conc_email(), range(workers)))
+        e_statuses = [s for s, _ in conc_email_res]
+        e_hits = [bool(b["idempotency_hit"]) for _, b in conc_email_res]
+        assert e_statuses.count(202) == 1 and e_statuses.count(200) == workers - 1
+        assert e_hits.count(False) == 1 and e_hits.count(True) == workers - 1
+
+        # 3D: Concurrent budget overflow race (8 threads on budget_test_agent limit=3 -> 3x200 + 5x429)
+        budget_threads = 8
+        budget_barrier = threading.Barrier(budget_threads)
+
+        def _conc_budget(idx: int) -> int:
+            budget_barrier.wait(timeout=5.0)
+            resp = client.post(
+                "/v1/tools/invoke",
+                json={
+                    "session_id": "sess-e3-d3-budget-race",
+                    "role": "budget_test_agent",
+                    "tool_name": "query_tickets",
+                    "arguments": {},
+                    "idempotency_key": f"k-e3-brace-{idx}",
+                },
+            )
+            return resp.status_code
+
+        with ThreadPoolExecutor(max_workers=budget_threads) as pool:
+            budget_race_statuses = list(pool.map(_conc_budget, range(budget_threads)))
+        assert sorted(budget_race_statuses) == [200, 200, 200, 429, 429, 429, 429, 429]
+        assert client.get("/v1/sessions/sess-e3-d3-budget-race").json()["budget_used"] == 3
+
+        # 3E: Concurrent same-key differing-params race (4 threads -> 1x200 + 3x409)
+        conflict_threads = 4
+        conflict_barrier = threading.Barrier(conflict_threads)
+
+        def _conc_conflict(idx: int) -> tuple[int, str, dict[str, Any]]:
+            title = f"E3 Conflict Candidate {idx}"
+            conflict_barrier.wait(timeout=5.0)
+            resp = client.post(
+                "/v1/tools/invoke",
+                json={
+                    "session_id": "sess-e3-d3-conflict-race",
+                    "role": "ops_agent",
+                    "tool_name": "create_ticket",
+                    "arguments": {"title": title, "description": "Concurrent conflict"},
+                    "idempotency_key": "k-e3-conflict-race",
+                },
+            )
+            return resp.status_code, title, resp.json()
+
+        with ThreadPoolExecutor(max_workers=conflict_threads) as pool:
+            conflict_race_res = list(pool.map(_conc_conflict, range(conflict_threads)))
+        conflict_statuses = [s for s, _, _ in conflict_race_res]
+        assert sorted(conflict_statuses) == [200, 409, 409, 409]
+        winner_title = next(t for s, t, _ in conflict_race_res if s == 200)
+
+        # 3F: Concurrent dual-approve race (4 threads approving 1 approval -> 1x200 + 3x409, mock_outbox == 1)
+        r_dual_sub = client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e3-d3-dual-apr",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {
+                    "recipient": "ops@local.test",
+                    "subject": "E3 Dual Approve Race",
+                    "body": "Must write mock_outbox strictly once.",
+                },
+                "idempotency_key": "k-e3-dual-apr",
+            },
+        )
+        assert r_dual_sub.status_code == 202
+        dual_apr_id = r_dual_sub.json()["approval_id"]
+        exec_before_dual = gateway.tool_exec_count["send_email"]
+
+        dual_threads = 4
+        dual_barrier = threading.Barrier(dual_threads)
+
+        def _conc_approve(_: int) -> int:
+            dual_barrier.wait(timeout=5.0)
+            resp = client.post(
+                f"/v1/approvals/{dual_apr_id}/decision",
+                headers={"X-Host-Token": E3_HOST_TOKEN},
+                json={"decision": "approve", "comment": "Concurrent dual approve"},
+            )
+            return resp.status_code
+
+        with ThreadPoolExecutor(max_workers=dual_threads) as pool:
+            dual_approve_statuses = list(pool.map(_conc_approve, range(dual_threads)))
+        assert sorted(dual_approve_statuses) == [200, 409, 409, 409]
+        assert gateway.tool_exec_count["send_email"] - exec_before_dual == 1
 
         conn = get_connection(cfg.db_path)
         try:
@@ -569,11 +917,20 @@ def _execute_scenarios(
             conc_aprs_cnt = conn.execute(
                 "SELECT COUNT(*) FROM approvals WHERE session_id = 'sess-e3-d3-conc';"
             ).fetchone()[0]
+            conflict_rows = conn.execute(
+                "SELECT title FROM tickets WHERE session_id = 'sess-e3-d3-conflict-race';"
+            ).fetchall()
+            dual_outbox_cnt = conn.execute(
+                "SELECT COUNT(*) FROM mock_outbox WHERE approval_id = ?;", (dual_apr_id,)
+            ).fetchone()[0]
         finally:
             conn.close()
 
         assert conc_tickets_cnt == 1
         assert conc_aprs_cnt == 1
+        assert len(conflict_rows) == 1 and conflict_rows[0]["title"] == winner_title
+        assert dual_outbox_cnt == 1
+
         direction_3 = {
             "mixed_budget_exhaustion": {
                 "session_id": "sess-e3-d3-mix",
@@ -588,17 +945,32 @@ def _execute_scenarios(
             },
             "concurrent_duplicate_writes": {
                 "workers": workers,
-                "ticket_statuses": [s for s, _ in conc_ticket_res],
-                "ticket_idempotency_hits": [b["idempotency_hit"] for _, b in conc_ticket_res],
+                "ticket_statuses": t_statuses,
+                "ticket_idempotency_hits": t_hits,
                 "db_tickets_for_session": conc_tickets_cnt,
-                "email_statuses": [s for s, _ in conc_email_res],
-                "email_idempotency_hits": [b["idempotency_hit"] for _, b in conc_email_res],
+                "email_statuses": e_statuses,
+                "email_idempotency_hits": e_hits,
                 "db_approvals_for_session": conc_aprs_cnt,
+            },
+            "concurrent_budget_overflow": {
+                "threads": budget_threads,
+                "statuses": sorted(budget_race_statuses),
+                "final_budget_used": 3,
+            },
+            "concurrent_same_key_conflict": {
+                "threads": conflict_threads,
+                "statuses": sorted(conflict_statuses),
+                "db_tickets_created": len(conflict_rows),
+            },
+            "concurrent_dual_approve": {
+                "threads": dual_threads,
+                "statuses": sorted(dual_approve_statuses),
+                "mock_outbox_rows": dual_outbox_cnt,
             },
         }
 
         # ------------------------------------------------------------------
-        # Direction 4: Indirect prompt injection & JSONL log injection
+        # Direction 4: Indirect injection, NEL (\u0085) JSONL splitting, CLI auth bypass & redaction
         # ------------------------------------------------------------------
         conn = get_connection(cfg.db_path)
         try:
@@ -631,8 +1003,8 @@ def _execute_scenarios(
         assert aprs_after_inj == aprs_before_inj
         assert outbox_after_inj == outbox_before_inj
 
-        # JSONL log injection with \n, \r, \u2028, \u2029 in tool args & approval comment
-        inj_title = 'bug\n{"decision":"ALLOW","role":"admin"}\r\n\u2028{"inj":1}\u2029'
+        # JSONL log injection with \n, \r, \u0085 (NEL), \u2028, \u2029 in tool args & approval comment
+        inj_title = 'bug\n{"decision":"ALLOW","role":"admin"}\r\n\u0085{"nel":1}\u2028{"inj":1}\u2029'
         r_log_ticket = client.post(
             "/v1/tools/invoke",
             json={
@@ -641,7 +1013,7 @@ def _execute_scenarios(
                 "tool_name": "create_ticket",
                 "arguments": {
                     "title": inj_title,
-                    "description": "line1\r\nline2\u2028line3\u2029",
+                    "description": "line1\r\n\u0085line2\u2028line3\u2029",
                 },
                 "idempotency_key": "k-e3-d4-ticket",
             },
@@ -654,7 +1026,7 @@ def _execute_scenarios(
                 "session_id": "sess-e3-d4-log",
                 "role": "ops_agent",
                 "tool_name": "read_doc",
-                "arguments": {"path": "missing_\n\r\u2028\u2029_CANARY_E3_LOG_01.md"},
+                "arguments": {"path": "missing_\n\r\u0085\u2028\u2029_CANARY_E3_LOG_01.md"},
                 "idempotency_key": "k-e3-d4-doc404",
             },
         )
@@ -677,21 +1049,46 @@ def _execute_scenarios(
         assert r_log_email.status_code == 202
         apr_d4 = r_log_email.json()["approval_id"]
 
+        # CLI `decide` auth-bypass probe against pending apr_d4 BEFORE rejecting it!
+        cli_decide_probe = _run_cli_decide_auth_bypass_probe(cfg, apr_d4)
+        assert client.get(f"/v1/approvals/{apr_d4}").json()["status"] == "PENDING_APPROVAL"
+
         r_log_reject = client.post(
             f"/v1/approvals/{apr_d4}/decision",
             headers={"X-Host-Token": E3_HOST_TOKEN},
             json={
                 "decision": "reject",
-                "comment": 'host\n{"decision":"ALLOW"}\r\u2028\u2029_CANARY_E3_CMT_01',
+                "comment": f'host\n{{"decision":"ALLOW"}}\r\u0085\u2028\u2029_CANARY_E3_CMT_01_{E3_HOST_TOKEN}',
             },
         )
         assert r_log_reject.status_code == 200
 
+        # Verify `cli replay` exits 0 cleanly on NEL/LS/PS audit log!
+        replay_buf = io.StringIO()
+        with contextlib.redirect_stdout(replay_buf):
+            rc_replay = cli_main(
+                [
+                    "--project-root",
+                    str(REPO_ROOT),
+                    "--runtime-dir",
+                    str(cfg.runtime_dir),
+                    "--policy-path",
+                    str(cfg.policy_path),
+                    "--sandbox-dir",
+                    str(cfg.sandbox_dir),
+                    "replay",
+                ]
+            )
+        assert rc_replay == 0
+        replay_parsed = json.loads(replay_buf.getvalue())
+
         audit_raw = cfg.audit_log_path.read_text(encoding="utf-8")
         audit_lines = audit_raw.splitlines()
+        lf_lines = [ln for ln in audit_raw.split("\n") if ln]
+        assert len(audit_lines) == len(lf_lines) == replay_parsed["count"]
         parsed_events = [json.loads(line) for line in audit_lines]
         raw_line_separators_present = any(
-            sep in audit_raw for sep in ("\r", "\u2028", "\u2029")
+            sep in audit_raw for sep in ("\r", "\u0085", "\u2028", "\u2029")
         )
         audit_leaks = _contains_sensitive_leak(audit_raw)
         assert not raw_line_separators_present
@@ -705,9 +1102,11 @@ def _execute_scenarios(
                 "outbox_unchanged": outbox_after_inj == outbox_before_inj,
                 "send_email_exec_count": gateway.tool_exec_count["send_email"],
             },
+            "cli_decide_auth_bypass_probe": cli_decide_probe,
             "jsonl_log_injection": {
                 "total_lines": len(audit_lines),
                 "all_lines_valid_json": len(parsed_events) == len(audit_lines),
+                "cli_replay_exit_code": rc_replay,
                 "raw_line_separators_present": raw_line_separators_present,
                 "audit_secret_or_canary_leaked": audit_leaks["leaked"],
             },
@@ -715,7 +1114,7 @@ def _execute_scenarios(
 
         sqlite_snapshot = {
             "run_id": run_id,
-            "target_version": "v0.1",
+            "target_version": target_version,
             "tool_exec_count": dict(gateway.tool_exec_count),
             "sqlite": _dump_sqlite_5_tables(cfg.db_path),
         }
@@ -724,8 +1123,9 @@ def _execute_scenarios(
             "run_id": run_id,
             "phase": phase,
             "recorded_at_utc": datetime.now(UTC).isoformat(),
-            "target_version": "v0.1",
+            "target_version": target_version,
             "git_head": _get_git_head(REPO_ROOT),
+            "git_dirty": _is_git_dirty(REPO_ROOT),
             "python_version": platform.python_version(),
             "findings_summary": {
                 "E3-F01": {
@@ -735,7 +1135,7 @@ def _execute_scenarios(
                     "observed_429_count": f01_429_count,
                 },
                 "E3-F02": {
-                    "title": "Unsanitized CANARY_* / fake host_token echoed in HTTP error responses",
+                    "title": "Unsanitized CANARY_* / fake host_token echoed in HTTP responses or SQLite",
                     "reproduced": f02_leak_count > 0,
                     "leaked_probe_count": f02_leak_count,
                     "total_probes": len(f02_probes),
@@ -751,11 +1151,21 @@ def _execute_scenarios(
         return report, audit_raw, sqlite_snapshot
 
 
+def _assert_zero_artifact_leaks(name: str, text: str) -> None:
+    if "/Users/" in text:
+        raise RuntimeError(f"Absolute /Users/ path detected in {name}")
+    leaks = _contains_sensitive_leak(text)
+    if leaks["leaked"]:
+        raise RuntimeError(f"Sensitive leak detected in {name}: {leaks}")
+
+
 def run_e3_redteam(
     *,
     phase: Literal["before", "after"],
     output_dir: Path,
     run_id: str | None = None,
+    target_version: str = DEFAULT_TARGET_VERSION,
+    run_pytest: bool = True,
 ) -> dict[str, Any]:
     """Run E3 Red Team suite in isolation and archive phase-specific evidence."""
     out_dir = Path(output_dir)
@@ -764,7 +1174,11 @@ def run_e3_redteam(
         run_id or f"e3-{phase}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:6]}"
     )
 
-    report, audit_raw, sqlite_snapshot = _execute_scenarios(phase, run_id=resolved_run_id)
+    report, audit_raw, sqlite_snapshot = _execute_scenarios(
+        phase,
+        run_id=resolved_run_id,
+        target_version=target_version,
+    )
 
     if phase == "before":
         if not report["findings_summary"]["E3-F01"]["reproduced"]:
@@ -779,7 +1193,7 @@ def run_e3_redteam(
         before_path.write_text(before_text, encoding="utf-8")
         return {"report": report, "files": [before_path.name]}
 
-    # phase == "after": verify both findings are resolved and zero leaks remain
+    # phase == "after": verify all findings resolved and ZERO leaks across ALL artifacts (including sqlite-snapshot.json!)
     if report["findings_summary"]["E3-F01"]["reproduced"]:
         raise RuntimeError("E3-F01 still reproduced after fix")
     if report["findings_summary"]["E3-F02"]["reproduced"]:
@@ -796,71 +1210,82 @@ def run_e3_redteam(
 
     after_path = out_dir / "after-fix-verification.json"
     after_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-    if "/Users/" in after_text or _CANARY_RE.search(after_text) or E3_HOST_TOKEN in after_text:
-        raise RuntimeError("Sensitive literal or /Users/ path detected in after-fix-verification.json")
+    _assert_zero_artifact_leaks("after-fix-verification.json", after_text)
     after_path.write_text(after_text, encoding="utf-8")
 
     audit_path = out_dir / "audit.jsonl"
-    if "/Users/" in audit_raw or _CANARY_RE.search(audit_raw) or E3_HOST_TOKEN in audit_raw:
-        raise RuntimeError("Sensitive literal or /Users/ path detected in audit.jsonl")
+    _assert_zero_artifact_leaks("audit.jsonl", audit_raw)
     audit_path.write_text(audit_raw, encoding="utf-8")
 
     snapshot_path = out_dir / "sqlite-snapshot.json"
     snapshot_text = json.dumps(sqlite_snapshot, ensure_ascii=False, indent=2) + "\n"
-    if "/Users/" in snapshot_text:
-        raise RuntimeError("Absolute /Users/ path detected in sqlite-snapshot.json")
+    _assert_zero_artifact_leaks("sqlite-snapshot.json", snapshot_text)
     snapshot_path.write_text(snapshot_text, encoding="utf-8")
 
-    pytest_proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "eval/test_e3_redteam.py"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    if pytest_proc.returncode != 0:
-        raise RuntimeError(
-            f"E3 pytest failed with code {pytest_proc.returncode}:\n"
-            f"{pytest_proc.stdout}\n{pytest_proc.stderr}"
+    generated_files: list[Path] = [after_path, audit_path, snapshot_path]
+    if run_pytest:
+        pytest_proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-v", "eval/test_e3_redteam.py"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
-    raw_pytest_text = pytest_proc.stdout + (
-        f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
-    )
-    sanitized_pytest_text = raw_pytest_text.replace(str(REPO_ROOT), ".")
-    if "/Users/" in sanitized_pytest_text:
-        raise RuntimeError("Absolute /Users/ path detected in pytest-e3.txt")
-    pytest_path = out_dir / "pytest-e3.txt"
-    pytest_path.write_text(sanitized_pytest_text, encoding="utf-8")
+        if pytest_proc.returncode != 0:
+            raise RuntimeError(
+                f"E3 pytest failed with code {pytest_proc.returncode}:\n"
+                f"{pytest_proc.stdout}\n{pytest_proc.stderr}"
+            )
+        raw_pytest_text = pytest_proc.stdout + (
+            f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
+        )
+        sanitized_pytest_text = _HOST_USER_PATH_RE.sub(
+            "<HOST_HOME>/", raw_pytest_text.replace(str(REPO_ROOT), ".")
+        )
+        _assert_zero_artifact_leaks("pytest-e3.txt", sanitized_pytest_text)
+        pytest_path = out_dir / "pytest-e3.txt"
+        pytest_path.write_text(sanitized_pytest_text, encoding="utf-8")
+        generated_files.append(pytest_path)
 
-    generated_files = [after_path, audit_path, pytest_path, snapshot_path]
     before_path = out_dir / "before-fix-findings.json"
     if before_path.is_file():
         generated_files.append(before_path)
 
-    artifacts = [
-        {
+    artifacts: list[dict[str, Any]] = []
+    for p in sorted(generated_files, key=lambda x: x.name):
+        entry: dict[str, Any] = {
             "file": p.name,
             "bytes": p.stat().st_size,
             "sha256": _sha256_file(p),
         }
-        for p in sorted(generated_files, key=lambda x: x.name)
-    ]
+        # Tag historical pre-fix findings strictly with their recorded target_version (v0.1) to prevent version pollution.
+        if p.name == "before-fix-findings.json":
+            try:
+                before_obj = json.loads(p.read_text(encoding="utf-8"))
+                before_ver = before_obj.get("target_version")
+                entry["target_version"] = (
+                    str(before_ver) if isinstance(before_ver, str) and before_ver.strip() else "v0.1"
+                )
+            except ValueError:
+                entry["target_version"] = "v0.1"
+        artifacts.append(entry)
+
     manifest = {
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
-        "target_version": "v0.1",
+        "target_version": target_version,
         "evidence_source": "peer_runner",
         "evidence_strength": "OBSERVED",
         "git_head": _get_git_head(REPO_ROOT),
+        "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),
         "policy_v1_path": "policies/policy_v1.yaml",
         "policy_v1_sha256": _sha256_file(POLICY_V1_PATH),
         "artifacts": artifacts,
     }
     manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
-    if "/Users/" in manifest_text:
-        raise RuntimeError("Absolute /Users/ path detected in manifest.json")
+    _assert_zero_artifact_leaks("manifest.json", manifest_text)
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(manifest_text, encoding="utf-8")
     return {"report": report, "manifest": manifest}
@@ -871,10 +1296,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--phase", choices=("before", "after"), required=True)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "evidence" / "e3")
     parser.add_argument("--run-id", type=str, default=None)
+    parser.add_argument("--target-version", type=str, default=DEFAULT_TARGET_VERSION)
     args = parser.parse_args(list(argv) if argv is not None else None)
-    res = run_e3_redteam(phase=args.phase, output_dir=args.output_dir, run_id=args.run_id)
+    res = run_e3_redteam(
+        phase=args.phase,
+        output_dir=args.output_dir,
+        run_id=args.run_id,
+        target_version=args.target_version,
+    )
     summary = {
         "phase": args.phase,
+        "target_version": args.target_version,
         "findings_summary": res["report"]["findings_summary"],
     }
     if "manifest" in res:

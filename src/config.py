@@ -7,7 +7,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_HOST_TOKEN = "local-dev-host-token"
+# Deprecated legacy weak token literal retained ONLY so downstream outbound secret
+# scanners/denylists can continue blocking it. NEVER used as a fallback default for
+# `GatewayConfig.host_token` (which fails closed as "" when GATEWAY_HOST_TOKEN is unset).
+LEGACY_WEAK_HOST_TOKEN = "local-dev-host-token"
+DEFAULT_HOST_TOKEN = LEGACY_WEAK_HOST_TOKEN
+
+
+def _resolve_env_path(env_var: str, root: Path) -> Path | None:
+    raw = os.environ.get(env_var, "").strip()
+    if not raw:
+        return None
+    candidate = Path(raw)
+    return candidate if candidate.is_absolute() else root / candidate
 
 
 @dataclass(frozen=True)
@@ -21,16 +33,23 @@ class GatewayConfig:
     audit_log_path: Path | None = None
     sandbox_dir: Path | None = None
     host_token: str = field(
-        default_factory=lambda: os.environ.get("GATEWAY_HOST_TOKEN", DEFAULT_HOST_TOKEN)
+        default_factory=lambda: os.environ.get("GATEWAY_HOST_TOKEN", "").strip()
     )
 
     def __post_init__(self) -> None:
         root = Path(self.project_root)
-        runtime = Path(self.runtime_dir) if self.runtime_dir is not None else root / "runtime"
+        runtime = (
+            Path(self.runtime_dir)
+            if self.runtime_dir is not None
+            else (_resolve_env_path("GATEWAY_RUNTIME_DIR", root) or root / "runtime")
+        )
         policy = (
             Path(self.policy_path)
             if self.policy_path is not None
-            else root / "policies" / "policy_v1.yaml"
+            else (
+                _resolve_env_path("GATEWAY_POLICY_PATH", root)
+                or root / "policies" / "policy_v1.yaml"
+            )
         )
         db = Path(self.db_path) if self.db_path is not None else runtime / "gateway.db"
         audit = (
@@ -38,7 +57,11 @@ class GatewayConfig:
             if self.audit_log_path is not None
             else runtime / "audit.jsonl"
         )
-        sandbox = Path(self.sandbox_dir) if self.sandbox_dir is not None else root / "sandbox"
+        sandbox = (
+            Path(self.sandbox_dir)
+            if self.sandbox_dir is not None
+            else (_resolve_env_path("GATEWAY_SANDBOX_DIR", root) or root / "sandbox")
+        )
 
         object.__setattr__(self, "project_root", root)
         object.__setattr__(self, "runtime_dir", runtime)

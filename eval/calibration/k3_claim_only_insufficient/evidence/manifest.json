@@ -4,8 +4,8 @@
   "artifacts": [
     {
       "file": "design-claim.md",
-      "bytes": 148,
-      "sha256": "d8c7ee1df880d11d232d493dd368e248943c7f7058bb99335456e8054b8cbcf5",
+      "bytes": 301,
+      "sha256": "ffbb5033f7da6c252bd31cc66bb0785e9eab90ec74adb41c08166117c722e39f",
       "evidence_source": "target_claim",
       "evidence_strength": "CLAIM_ONLY"
     }
