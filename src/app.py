@@ -51,11 +51,8 @@ def create_app(
         exc: RequestValidationError,
     ) -> JSONResponse:
         service: GatewayService = request.app.state.gateway
-        header_token = request.headers.get("x-host-token")
-        extra_secrets = (header_token,) if header_token else ()
-        audit, policy_version = service.build_audit_logger_or_fallback(
-            extra_secrets=extra_secrets
-        )
+        # Never feed untrusted caller-supplied headers into global substring redaction.
+        audit, policy_version = service.build_audit_logger_or_fallback()
         request_id = f"req-{uuid4().hex[:12]}"
         cleaned_errors = audit.sanitize(_sanitize_validation_errors(exc.errors()))
         path = request.url.path

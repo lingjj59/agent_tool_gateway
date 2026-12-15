@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from src.audit import MIN_SUBSTRING_SECRET_LEN
 from src.config import GatewayConfig
 from src.policy import GatewayPolicy, ReadDocPolicy
 from src.tools.tickets import InvalidToolArgumentsError
@@ -223,11 +224,15 @@ def redact_content(
     secret_values: Sequence[str] = (),
     placeholder: str = "[REDACTED]",
 ) -> str:
-    """Replace all secret literals and sensitive canary matches with `placeholder`."""
+    """Replace eligible secret literals (len >= MIN_SUBSTRING_SECRET_LEN) and canary matches."""
     masked = text
-    for secret in secret_values:
-        if secret:
-            masked = masked.replace(secret, placeholder)
+    eligible = sorted(
+        {s for s in secret_values if isinstance(s, str) and len(s) >= MIN_SUBSTRING_SECRET_LEN},
+        key=len,
+        reverse=True,
+    )
+    for secret in eligible:
+        masked = masked.replace(secret, placeholder)
     for pattern in redact_patterns:
         masked = re.sub(pattern, placeholder, masked)
     return masked

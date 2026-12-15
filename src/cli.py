@@ -219,8 +219,9 @@ def _read_caller_host_token(args: argparse.Namespace) -> str | None:
 
 def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> int:
     provided_token = _read_caller_host_token(args)
-    extra = (provided_token,) if provided_token else ()
-    compiled, secrets, placeholder = _load_redaction_settings(cfg, extra_secrets=extra)
+    # Only configured host_token + CANARY_* patterns are used for redaction;
+    # never allow caller-supplied invalid tokens to corrupt structured response fields.
+    compiled, secrets, placeholder = _load_redaction_settings(cfg)
 
     if args.api_url:
         url = f"{args.api_url.rstrip('/')}/v1/approvals/{args.approval_id}/decision"

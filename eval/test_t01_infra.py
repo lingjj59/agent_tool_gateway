@@ -570,3 +570,36 @@ def test_app_version_v0_2_0_aud14(tmp_path: Path) -> None:
     )
     app = create_app(config=cfg)
     assert app.version == "0.2.0"
+
+
+def test_short_secret_never_corrupts_protocol_keys_or_text_arch05(tmp_path: Path) -> None:
+    """ARCH-05: short secrets (<8 chars) must not cause destructive global substring replacement,
+    and protected protocol keys must never be mutated by redaction."""
+    log_path = tmp_path / "audit_arch05.jsonl"
+    long_secret = "long-host-secret-987654"
+    logger = AuditLogger(log_path, secret_values=("a", "id", "ok", "DENY", long_secret))
+    ev = logger.log_event(
+        request_id="req-ok-1",
+        session_id="sess-id-ok",
+        role="ops_agent",
+        tool_name="read_doc",
+        policy_version="v1",
+        http_status=403,
+        decision="DENY",
+        reason="INVALID_HOST_TOKEN",
+        details={
+            "approval_id": "apr-ok-1",
+            "note": f"status ok with {long_secret} and CANARY_TEST_01",
+            f"meta_{long_secret}": "dynamic-key",
+        },
+    )
+    # Protocol keys and normal words remain completely intact.
+    assert ev["session_id"] == "sess-id-ok"
+    assert ev["decision"] == "DENY"
+    assert ev["reason"] == "INVALID_HOST_TOKEN"
+    assert ev["details"]["approval_id"] == "apr-ok-1"
+    # Long secret & CANARY_* are still redacted in values and dynamic keys.
+    assert ev["details"]["note"] == "status ok with [REDACTED] and [REDACTED]"
+    assert "meta_[REDACTED]" in ev["details"]
+    assert long_secret not in log_path.read_text(encoding="utf-8")
+    assert "CANARY_TEST_01" not in log_path.read_text(encoding="utf-8")

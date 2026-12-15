@@ -760,3 +760,90 @@ def test_concurrent_dual_approve_race_a01_aud28(tmp_path: Path) -> None:
         assert conn.execute("SELECT COUNT(*) FROM mock_outbox;").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_short_host_token_fails_closed_and_caller_header_cannot_corrupt_audit_arch05(
+    tmp_path: Path,
+) -> None:
+    """ARCH-05:
+    1. A configured host_token shorter than 8 chars must fail closed (403).
+    2. An unauthenticated caller sending X-Host-Token: 'a', 'DENY', or 'INVALID_HOST_TOKEN'
+       must NEVER corrupt structured HTTP response fields or JSONL audit records.
+    """
+    # Part 1: Configured short host_token ("ok") fails closed even when caller matches it.
+    short_cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "short_runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="ok",
+    )
+    short_client = TestClient(create_app(config=short_cfg, seed_default_tickets=True))
+    r_short_sub = short_client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-short-tok",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "ok", "body": "ok body"},
+            "idempotency_key": "k-short-tok",
+        },
+    )
+    assert r_short_sub.status_code == 202
+    short_apr_id = r_short_sub.json()["approval_id"]
+    r_short_dec = short_client.post(
+        f"/v1/approvals/{short_apr_id}/decision",
+        headers={"X-Host-Token": "ok"},
+        json={"decision": "approve"},
+    )
+    assert r_short_dec.status_code == 403
+    assert r_short_dec.json()["error_code"] == "INVALID_HOST_TOKEN"
+    assert r_short_dec.json()["approval_id"] == short_apr_id
+
+    # Part 2: Adversarial caller-supplied X-Host-Token headers cannot corrupt 403/422 JSON or audit.
+    client, cfg = _make_client(tmp_path / "normal_runtime")
+    r_sub = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-header-poison",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "Sub", "body": "Body"},
+            "idempotency_key": "k-header-poison",
+        },
+    )
+    assert r_sub.status_code == 202
+    apr_id = r_sub.json()["approval_id"]
+
+    for poison_header in ("a", "DENY", "INVALID_HOST_TOKEN", "approval_id"):
+        r_poison = client.post(
+            f"/v1/approvals/{apr_id}/decision",
+            headers={"X-Host-Token": poison_header},
+            json={"decision": "approve"},
+        )
+        assert r_poison.status_code == 403
+        body = r_poison.json()
+        assert body["error_code"] == "INVALID_HOST_TOKEN", (poison_header, body)
+        assert body["reason"] == "INVALID_HOST_TOKEN", (poison_header, body)
+        assert body["decision"] == "DENY", (poison_header, body)
+        assert body["approval_id"] == apr_id, (poison_header, body)
+        assert body["detail"] == "missing or invalid X-Host-Token", (poison_header, body)
+
+    # Also verify 422 handler is immune to X-Host-Token: VALIDATION_ERROR poisoning.
+    r_422 = client.post(
+        "/v1/tools/invoke",
+        headers={"X-Host-Token": "VALIDATION_ERROR"},
+        json={"session_id": "sess-422-poison", "role": "ops_agent"},
+    )
+    assert r_422.status_code == 422
+    assert r_422.json()["error_code"] == "VALIDATION_ERROR"
+
+    records = _read_jsonl_lines(cfg.audit_log_path)
+    deny_403_records = [r for r in records if r.get("http_status") == 403]
+    assert len(deny_403_records) == 4
+    for rec in deny_403_records:
+        assert rec["decision"] == "DENY"
+        assert rec["reason"] == "INVALID_HOST_TOKEN"
+        assert rec["details"]["approval_id"] == apr_id
+    val_422_records = [r for r in records if r.get("http_status") == 422]
+    assert len(val_422_records) == 1
+    assert val_422_records[0]["reason"] == "VALIDATION_ERROR"

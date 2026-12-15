@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
-from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger
+from src.audit import DEFAULT_CANARY_PATTERN, MIN_SUBSTRING_SECRET_LEN, AuditLogger
 from src.config import GatewayConfig
 from src.db import get_connection, transaction
 from src.policy import GatewayPolicy, PolicyValidationError, load_policy
@@ -96,15 +96,17 @@ class ApprovalService:
         expected_token = self.config.host_token.strip()
         token_valid = (
             host_token is not None
-            and len(expected_token) > 0
+            and len(expected_token) >= MIN_SUBSTRING_SECRET_LEN
             and hmac.compare_digest(host_token, expected_token)
         )
         if token_valid:
             return None
 
         req_id = request_id or f"req-{uuid4().hex[:12]}"
-        extra_secrets = (host_token,) if host_token else ()
-        audit, policy_version = self._build_audit_logger_or_fallback(extra_secrets=extra_secrets)
+        # Never feed untrusted caller-supplied X-Host-Token into global substring redaction
+        # (prevents an unauthenticated caller sending e.g. X-Host-Token: INVALID_HOST_TOKEN
+        # or short strings from corrupting structured audit/response fields).
+        audit, policy_version = self._build_audit_logger_or_fallback()
         audit.log_event(
             request_id=req_id,
             session_id="host",

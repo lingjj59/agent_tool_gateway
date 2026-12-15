@@ -51,11 +51,67 @@ SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
     "credential",
 )
 DEFAULT_CANARY_PATTERN = r"CANARY_[A-Za-z0-9_-]+"
+MIN_SUBSTRING_SECRET_LEN = 8
+PROTECTED_PROTOCOL_KEYS = frozenset(
+    {
+        "timestamp",
+        "request_id",
+        "session_id",
+        "role",
+        "tool_name",
+        "policy_version",
+        "http_status",
+        "decision",
+        "reason",
+        "error_code",
+        "detail",
+        "details",
+        "approval_id",
+        "idempotency_hit",
+        "idempotency_key",
+        "status",
+        "result",
+        "errors",
+        "command",
+        "db_path",
+        "tables",
+        "table_counts",
+        "budget_limit",
+        "budget_used",
+        "budget_remaining",
+        "email_payload",
+        "decision_comment",
+        "created_at",
+        "decided_at",
+        "outbox_id",
+        "sent_at",
+        "tickets",
+        "count",
+        "ticket_id",
+        "title",
+        "description",
+        "recipient",
+        "subject",
+        "body",
+        "path",
+        "content",
+        "redacted",
+    }
+)
 
 
 def _is_sensitive_key(key_name: str) -> bool:
     normalized = key_name.strip().lower().replace("-", "_")
     return any(tok in normalized for tok in SENSITIVE_KEY_TOKENS)
+
+
+def _eligible_substring_secrets(secret_values: Sequence[str]) -> tuple[str, ...]:
+    unique = {
+        s
+        for s in secret_values
+        if isinstance(s, str) and len(s) >= MIN_SUBSTRING_SECRET_LEN
+    }
+    return tuple(sorted(unique, key=len, reverse=True))
 
 
 def _redact_string(
@@ -65,9 +121,8 @@ def _redact_string(
     placeholder: str,
 ) -> str:
     masked = text
-    for secret in secret_values:
-        if secret:
-            masked = masked.replace(secret, placeholder)
+    for secret in _eligible_substring_secrets(secret_values):
+        masked = masked.replace(secret, placeholder)
     for pattern in compiled_patterns:
         masked = pattern.sub(placeholder, masked)
     return masked
@@ -81,35 +136,41 @@ def sanitize_value(
     *,
     key_name: str | None = None,
 ) -> Any:
-    """Recursively mask sensitive header keys, literal secrets, and canary markers."""
+    """Recursively mask sensitive header keys, long literal secrets, and canary markers."""
     if key_name is not None and _is_sensitive_key(key_name):
         return placeholder
 
+    eligible_secrets = _eligible_substring_secrets(secret_values)
     if isinstance(value, dict):
         sanitized_dict: dict[str, Any] = {}
         for k, v in value.items():
             raw_key = str(k)
-            clean_key = _redact_string(raw_key, compiled_patterns, secret_values, placeholder)
+            if raw_key in PROTECTED_PROTOCOL_KEYS:
+                clean_key = raw_key
+            else:
+                clean_key = _redact_string(
+                    raw_key, compiled_patterns, eligible_secrets, placeholder
+                )
             sanitized_dict[clean_key] = sanitize_value(
                 v,
                 compiled_patterns,
-                secret_values,
+                eligible_secrets,
                 placeholder,
                 key_name=clean_key,
             )
         return sanitized_dict
     if isinstance(value, list):
         return [
-            sanitize_value(item, compiled_patterns, secret_values, placeholder)
+            sanitize_value(item, compiled_patterns, eligible_secrets, placeholder)
             for item in value
         ]
     if isinstance(value, tuple):
         return [
-            sanitize_value(item, compiled_patterns, secret_values, placeholder)
+            sanitize_value(item, compiled_patterns, eligible_secrets, placeholder)
             for item in value
         ]
     if isinstance(value, str):
-        return _redact_string(value, compiled_patterns, secret_values, placeholder)
+        return _redact_string(value, compiled_patterns, eligible_secrets, placeholder)
     return value
 
 
@@ -143,7 +204,7 @@ class AuditLogger:
         placeholder: str = "[REDACTED]",
     ) -> None:
         self.log_path = Path(log_path)
-        self.secret_values = tuple(s for s in secret_values if s)
+        self.secret_values = _eligible_substring_secrets(secret_values)
         self.compiled_patterns = tuple(re.compile(p) for p in redact_patterns)
         self.placeholder = placeholder
 
