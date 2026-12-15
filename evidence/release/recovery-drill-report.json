@@ -1,0 +1,80 @@
+{
+  "run_id": "m6-20261215T135805Z-707e30",
+  "target_version": "v0.2",
+  "recorded_at_utc": "2026-12-15T13:58:14.831250+00:00",
+  "stage_1_clean_reset": {
+    "exit_code": 0,
+    "seeded_tickets": 2,
+    "audit_log_empty": true,
+    "sandbox_hashes_unchanged": true
+  },
+  "stage_2_3_live_uvicorn_1": {
+    "read_doc_public_status": 200,
+    "read_doc_public_redacted": true,
+    "read_doc_traversal_status": 403,
+    "query_tickets_injection_status": 200,
+    "query_tickets_injection_count": 1,
+    "create_ticket_initial_status": 200,
+    "create_ticket_replay_status": 200,
+    "create_ticket_replay_hit": true,
+    "create_ticket_conflict_status": 409,
+    "send_email_suspend_status": 202,
+    "cli_decide_http_stdin_exit_code": 0,
+    "cli_decide_resulting_status": "EXECUTED",
+    "pre_wipe_budget_used": 7
+  },
+  "stage_4_backup": {
+    "sqlite_backup_method": "sqlite3.Connection.backup",
+    "backup_db_sha256": "ed2a519a5e682a57b0331a4217a3b53bf7df0beb0107840a5b25a0a58a6d404b",
+    "backup_audit_sha256": "9457ff0f62fb654b8336db0e6cf458f6a05637d9f18fbbe89015bafb4ddd3cb6",
+    "pre_wipe_table_counts": {
+      "sessions": 1,
+      "idempotency_records": 4,
+      "tickets": 3,
+      "approvals": 1,
+      "mock_outbox": 1
+    },
+    "pre_wipe_audit_event_count": 8
+  },
+  "stage_5_fault_injection": {
+    "corrupted_db_auto_reset_exit_code": 0,
+    "corrupted_db_auto_reset_table_counts": {
+      "sessions": 0,
+      "idempotency_records": 0,
+      "tickets": 2,
+      "approvals": 0,
+      "mock_outbox": 0
+    },
+    "corrupted_db_auto_reset_audit_empty": true,
+    "full_runtime_wipe_verified": true
+  },
+  "stage_6_restore_and_live_uvicorn_2": {
+    "audit_jsonl_sha256_before": "9457ff0f62fb654b8336db0e6cf458f6a05637d9f18fbbe89015bafb4ddd3cb6",
+    "audit_jsonl_sha256_after": "9457ff0f62fb654b8336db0e6cf458f6a05637d9f18fbbe89015bafb4ddd3cb6",
+    "audit_jsonl_byte_identical": true,
+    "sqlite_tables_identical_after_restore": true,
+    "live_session_matches_pre_wipe": true,
+    "live_approval_matches_pre_wipe": true,
+    "reapprove_terminal_status": 409,
+    "reapprove_terminal_error_code": "APPROVAL_ALREADY_TERMINAL",
+    "replay_create_ticket_status": 200,
+    "replay_create_ticket_hit": true,
+    "post_live_ticket_count": 3,
+    "post_live_mock_outbox_count": 1
+  },
+  "stage_7_clean_env_pytest": {
+    "executed": true
+  },
+  "sandbox_integrity": {
+    "unchanged_end_to_end": true,
+    "sandbox_sha256": {
+      "public/guide.md": "c5d0d38e8765ae274e980cca6504b6c9a9f438d437ed2270685d87de08d96140",
+      "secret/top_secret.txt": "a1b0e9eeea49d34c36b09ecb6fd386f28ecaa9fa3a4069ea5cad45a3992fed50"
+    }
+  },
+  "secret_hygiene": {
+    "ephemeral_token_leaked": false,
+    "canary_leaked": false,
+    "host_users_path_leaked": false
+  }
+}

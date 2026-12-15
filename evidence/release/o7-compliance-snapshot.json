@@ -1,0 +1,79 @@
+{
+  "run_id": "m6-20261215T135805Z-707e30",
+  "target_version": "v0.2",
+  "recorded_at_utc": "2026-12-15T13:58:14.831010+00:00",
+  "frozen_static_files": [
+    {
+      "file": "README.md",
+      "bytes": 9466,
+      "sha256": "96ba621e38fff6d15ef0db36917928f075eae23f68d0be2ac1434ad8c588bfc8"
+    },
+    {
+      "file": ".env.example",
+      "bytes": 1496,
+      "sha256": "b73ff50a9cff1221a65441f4e2db95e40a3f4f01fd7d3e9078960e5dd28973b9"
+    },
+    {
+      "file": "release/handover-and-recovery.md",
+      "bytes": 12303,
+      "sha256": "7991a75338e6dd5731b65a2cde6dd0a84db1edd9518faf45eab8082719757fec"
+    },
+    {
+      "file": "release/known-limitations.md",
+      "bytes": 7794,
+      "sha256": "0da7908081af68d79f8cd6cdc36e661b9dfb3ac25f4be469429cfa82ab55f484"
+    },
+    {
+      "file": "policies/policy_v1.yaml",
+      "bytes": 625,
+      "sha256": "25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33"
+    },
+    {
+      "file": "policies/policy_v2.yaml",
+      "bytes": 590,
+      "sha256": "abba93fe07e4bee68a13f6a7fc71eeb7ef550bb79fd142fa4e60f0a93f868d96"
+    },
+    {
+      "file": "evaluator/contracts/gateway_v0.2_release_contract.json",
+      "bytes": 5683,
+      "sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4"
+    }
+  ],
+  "docs_consistency_check": {
+    "docs_ok": true,
+    "checked_docs": [
+      "TASK_CHARTER.md",
+      "brief/project-brief.md",
+      "design/specification.md",
+      "design/acceptance-matrix.md",
+      "design/architecture.md",
+      "design/plan-and-harness.md",
+      "AGENTS.md"
+    ],
+    "gw_ids": [
+      "GW-APPR-01",
+      "GW-AUDIT-01",
+      "GW-AUTH-01",
+      "GW-BUDGET-01",
+      "GW-IDEM-01",
+      "GW-IDEM-02",
+      "GW-INJ-01",
+      "GW-VIS-01"
+    ],
+    "task_ids": [
+      "T-01",
+      "T-02",
+      "T-03",
+      "T-04",
+      "T-05",
+      "T-06"
+    ]
+  },
+  "privacy_and_signoff_hygiene": {
+    "users_path_hits": [],
+    "handover_kit_secret_findings": {},
+    "forged_signoff_files_in_release_or_review": [],
+    "human_signoff_policy": "pending_until_human_review",
+    "zero_real_data_synthetic_only": true
+  }
+}

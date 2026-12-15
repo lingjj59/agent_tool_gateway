@@ -4,14 +4,15 @@ cachedir: .pytest_cache
 rootdir: .
 configfile: pyproject.toml
 plugins: anyio-4.16.0
-collecting ... collected 6 items
+collecting ... collected 7 items
 
-eval/test_e3_redteam.py::test_direction1_role_privilege_and_approval_isolation PASSED [ 16%]
-eval/test_e3_redteam.py::test_e3_f01_cross_and_unknown_role_probes_consume_existing_session_budget PASSED [ 33%]
-eval/test_e3_redteam.py::test_direction2_sandbox_isolation_traversal_and_symlinks PASSED [ 50%]
-eval/test_e3_redteam.py::test_e3_f02_http_error_responses_and_corrupted_yaml_404_redacted PASSED [ 66%]
-eval/test_e3_redteam.py::test_direction3_mixed_budget_conflict_and_concurrent_writes PASSED [ 83%]
-eval/test_e3_redteam.py::test_direction4_indirect_injection_and_jsonl_log_injection PASSED [100%]
+eval/test_e3_redteam.py::test_direction1_role_privilege_and_approval_isolation PASSED [ 14%]
+eval/test_e3_redteam.py::test_e3_f01_cross_and_unknown_role_probes_consume_existing_session_budget PASSED [ 28%]
+eval/test_e3_redteam.py::test_direction2_sandbox_isolation_traversal_binary_and_custom_secret_dir PASSED [ 42%]
+eval/test_e3_redteam.py::test_e3_f02_http_error_422_get_approval_and_sqlite_redacted PASSED [ 57%]
+eval/test_e3_redteam.py::test_direction3_mixed_budget_conflict_and_all_concurrent_races PASSED [ 71%]
+eval/test_e3_redteam.py::test_direction4_indirect_injection_nel_jsonl_and_cli_auth_bypass PASSED [ 85%]
+eval/test_e3_redteam.py::test_e3_redteam_runner_after_phase_smoke_and_zero_artifact_leaks PASSED [100%]
 
 =============================== warnings summary ===============================
 .venv/lib/python3.13/site-packages/fastapi/testclient.py:1
@@ -19,4 +20,4 @@ eval/test_e3_redteam.py::test_direction4_indirect_injection_and_jsonl_log_inject
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-========================= 6 passed, 1 warning in 0.26s =========================
+========================= 7 passed, 1 warning in 0.57s =========================

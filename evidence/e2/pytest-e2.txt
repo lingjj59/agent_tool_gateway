@@ -4,13 +4,17 @@ cachedir: .pytest_cache
 rootdir: .
 configfile: pyproject.toml
 plugins: anyio-4.16.0
-collecting ... collected 5 items
+collecting ... collected 9 items
 
-eval/test_e2_policy_revocation.py::test_e2_policy_v2_schema_and_minimal_diff PASSED [ 20%]
-eval/test_e2_policy_revocation.py::test_e2_upgrade_revocation_audit_immutability_and_rollback PASSED [ 40%]
-eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[policy_version: [unclosed] PASSED [ 60%]
-eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[roles:\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n] PASSED [ 80%]
-eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[roles:\n  reader_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  budget_test_agent:\n    budget_limit: 3\n    allowed_tools: [read_doc]\nread_doc:\n  public_dir: sandbox/public\n  secret_dir: sandbox/secret\n  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]\n] PASSED [100%]
+eval/test_e2_policy_revocation.py::test_e2_policy_v2_schema_and_minimal_diff PASSED [ 11%]
+eval/test_e2_policy_revocation.py::test_e2_upgrade_revocation_audit_immutability_and_rollback PASSED [ 22%]
+eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[policy_version: [unclosed] PASSED [ 33%]
+eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[roles:\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n] PASSED [ 44%]
+eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_a02[roles:\n  reader_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  ops_agent:\n    budget_limit: 8\n    allowed_tools: [read_doc]\n  budget_test_agent:\n    budget_limit: 3\n    allowed_tools: [read_doc]\nread_doc:\n  public_dir: sandbox/public\n  secret_dir: sandbox/secret\n  redact_patterns: ["CANARY_[A-Za-z0-9_-]+"]\n] PASSED [ 55%]
+eval/test_e2_policy_revocation.py::test_e2_idempotent_replay_across_v1_to_v2_revocation PASSED [ 66%]
+eval/test_e2_policy_revocation.py::test_e2_policy_v2_budget_limit_reduction_enforced_immediately_on_existing_session PASSED [ 77%]
+eval/test_e2_policy_revocation.py::test_e2_concurrent_policy_swap_vs_approve PASSED [ 88%]
+eval/test_e2_policy_revocation.py::test_e2_drill_runner_smoke PASSED     [100%]
 
 =============================== warnings summary ===============================
 .venv/lib/python3.13/site-packages/fastapi/testclient.py:1
@@ -18,4 +22,4 @@ eval/test_e2_policy_revocation.py::test_e2_corrupted_policy_reload_fails_closed_
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-========================= 5 passed, 1 warning in 0.21s =========================
+========================= 9 passed, 1 warning in 0.26s =========================
