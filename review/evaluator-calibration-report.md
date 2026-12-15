@@ -62,7 +62,7 @@
 
 ## 5. `v0.2` 审计加固与确定性预检补充
 
-在保留 2026-12-01 历史 DeepSeek 实跑校准归档（[evidence/evaluator/calibration-v1/](../evidence/evaluator/calibration-v1/)）逐字节不变的基础上，`v0.2` 独立审计（Commit `b7d98637` / `9acb2e48` / `c1a98774` / `f4d6316a` / `d40d998d`）对评价器实施了 7 项安全加固（`AUD-21`–`AUD-27`）、升级了 `K2`–`K6` 校准夹具，并完成了干净工作树 `v0.2` 全仓 Stage 1 确定性预检归档：
+在保留 2026-12-01 历史 DeepSeek 实跑校准归档（[evidence/evaluator/calibration-v1/](../evidence/evaluator/calibration-v1/)）逐字节不变的基础上，`v0.2` 独立审计（Commit `b7d98637` / `9acb2e48` / `f4d6316a` / `cc9a0177` / `3b68dd4b`）对评价器实施了 7 项安全加固（`AUD-21`–`AUD-27`）、升级了 `K2`–`K6` 校准夹具，并完成了干净工作树 `v0.2` 全仓 Stage 1 确定性预检归档：
 
 ### 5.1 `AUD-21`–`AUD-27` 评价器安全与确定性门禁加固
 
@@ -89,13 +89,13 @@
 
 | 预检字段 | 实测归档值（核对自 [precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json) 与 [manifest.json](../evidence/evaluator/precheck-v0.2/manifest.json)） |
 | :--- | :--- |
-| **Run ID** | `precheck-v0.2-20261215T141506Z-9beb78` |
-| **记录时间 (UTC)** | `2026-12-15T14:15:06.430715Z` |
-| **代码 / 证据提交与工作树** | `code_git_head: f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9`｜`evidence_git_head: d40d998d7fabdf901afdf43665d31a5c93d064e0`｜`git_dirty: false` |
+| **Run ID** | `precheck-v0.2-20261215T143912Z-9b590b` |
+| **记录时间 (UTC)** | `2026-12-15T14:39:12.210255Z` |
+| **代码 / 证据提交与工作树** | `code_git_head: cc9a0177e19bd2990b783d8a35f8160b5f92fc0b`｜`evidence_git_head: 3b68dd4b51320529670a04d93a8767c09ca258b5`｜`git_dirty: false` |
 | **释放合同** | [gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`14` 条需求，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`） |
 | **清单与产物统计** | `total_manifests=7`｜`total_evidence_items=35`｜**`valid_same_version_count=19`**（全部 `v0.2`）｜**`wrong_version_count=16`**（全部历史 `v0.1` 严格隔离）｜**`hash_mismatch_count=0`** |
 | **涉密与完整性门禁** | `rejected_manifest_entries=[]`｜`truncated_evidence_ids=[]`｜**`v0.2` 有效证据 `0` 涉密泄漏**（唯一标记 `HOST_TOKEN_LITERAL` + `UNREDACTED_CANARY` + `UNMITIGATED_FINDING_REPRODUCED` 的文件为被隔离的历史修复前样本 `e3/before-fix-findings.json`，`target_version="v0.1"`） |
-| **产物校验** | `precheck_summary.json`：`13,659` B，SHA-256 `351ca530ae0035ce4bc09d180d230a36bb5c63b9ab7b059272384172dde13926` |
+| **产物校验** | `precheck_summary.json`：`13,659` B，SHA-256 `247faa9772d9b7eff2a766cdedd7bdc2d1e71fc41bb45bea20137f3963a5d19f` |
 | **在线 LLM API 复跑状态** | `live_llm_call_executed: false`（`live_llm_status: "pending_external_api_key"`）——加固版 `K1`–`K6` 与 `gateway_v0.2_release_contract.json` 的在线真实 LLM 复跑**待人类操作员配置外部 `EVAL_API_KEY` 后执行** |
 | **强制锁定字段** | **`score_suggestion: null`**｜**`human_signoff: "pending"`** |
 

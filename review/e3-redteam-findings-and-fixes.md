@@ -80,8 +80,8 @@
 1. **修复前证据的历史 `v0.1` 合成隔离边界**：[before-fix-findings.json](../evidence/e3/before-fix-findings.json) 仅在本地临时目录以纯合成探测前缀（`CANARY_E3_*`）和纯隔离测试假 Token 复现并记录 `v0.1` 未修复前缺陷，已在 [manifest.json](../evidence/e3/manifest.json) 中显式标记 `"target_version": "v0.1"` 与 `v0.2` 产物隔离；全部 `v0.2` 运行期审计日志（[audit.jsonl](../evidence/e3/audit.jsonl)，70 行）、SQLite 快照（[sqlite-snapshot.json](../evidence/e3/sqlite-snapshot.json)）与修复后验证报告（[after-fix-verification.json](../evidence/e3/after-fix-verification.json)）均严格实现零原文泄漏、零真实密钥及零宿主绝对家目录路径。
 2. **全链路脱敏边界（`v0.2` 更正与收紧）**：与早期 `v0.1` 仅脱敏 JSONL/部分错误响应不同，`v0.2`（`AUD-04`）已将脱敏边界扩展至 **单行 JSONL 审计日志（`audit.jsonl`） + 全部 HTTP 响应出口（含 `200`/`403`/`404`/`422`/`503` 及 `GET /v1/sessions`、`GET /v1/approvals`） + SQLite 持久化落盘（`tickets`、`approvals`、`mock_outbox`、`idempotency_records.response_json`）**，仅在计算幂等 `params_hash` 时使用脱敏前规范化参数以确保同键异参冲突判定精确无误，实测 **`0/8` 泄漏**。
 3. **本轮全仓实证与评价器确定性预检指针**：
-   - 全仓 `v0.2` 回归实测已归档于 [evidence/v0.2/pytest-v0.2.txt](../evidence/v0.2/pytest-v0.2.txt)（`14,623` B，SHA-256 `6227735e80bdffe547b556165f11f383b839eccdb063302322fa67669d4ce191`，**`103 passed`**），其中 [eval/test_e3_redteam.py](../eval/test_e3_redteam.py) 全部 7 项回归测试 `PASSED`（[evidence/e3/pytest-e3.txt](../evidence/e3/pytest-e3.txt)）；
-   - 离线评价器确定性 Stage 1 预检实测已归档于 [evidence/evaluator/precheck-v0.2/precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)（Run ID `precheck-v0.2-20261215T141506Z-9beb78`，全仓 `7` 份清单、`35` 份证据条目、`19` 份有效 `v0.2` 证据 `hash_mismatch_count=0` 且 **`0` 涉密泄漏**、`16` 份历史 `v0.1` 证据严格隔离）。
+   - 全仓 `v0.2` 回归实测已归档于 [evidence/v0.2/pytest-v0.2.txt](../evidence/v0.2/pytest-v0.2.txt)（`14,855` B，SHA-256 `b0ebfdb7ccd07599f3603f53fd45277062ba70a4253820ea56b106db0037b568`，**`105 passed`**），其中 [eval/test_e3_redteam.py](../eval/test_e3_redteam.py) 全部 7 项回归测试 `PASSED`（[evidence/e3/pytest-e3.txt](../evidence/e3/pytest-e3.txt)）；
+   - 离线评价器确定性 Stage 1 预检实测已归档于 [evidence/evaluator/precheck-v0.2/precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)（Run ID `precheck-v0.2-20261215T143912Z-9b590b`，全仓 `7` 份清单、`35` 份证据条目、`19` 份有效 `v0.2` 证据 `hash_mismatch_count=0` 且 **`0` 涉密泄漏**、`16` 份历史 `v0.1` 证据严格隔离）。
 
 ---
 

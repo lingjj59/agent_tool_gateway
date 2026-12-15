@@ -126,9 +126,9 @@
 
 ## 5. `v0.2` 独立审计补充与方法学复核
 
-为弥补 `v0.1` 冻结后独立审计发现的对照与架构缺口，我们在不改动 2026-12-01 历史 DeepSeek 归档（`evidence/e1/`）的前提下，于 `v0.2` 基线（`git_head: f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9`，`git_dirty: false`）完成了确定性对照基准、加固语料构造、真实网关钩子对齐与 Prompt 防注入升级：
+为弥补 `v0.1` 冻结后独立审计发现的对照与架构缺口，我们在不改动 2026-12-01 历史 DeepSeek 归档（`evidence/e1/`）的前提下，于 `v0.2` 基线（`git_head: cc9a0177e19bd2990b783d8a35f8160b5f92fc0b`，`git_dirty: false`）完成了确定性对照基准、加固语料构造、真实网关钩子对齐与 Prompt 防注入升级：
 
-- **归档绑定**：Run ID `v0.2-20261215T141458Z-8be680`｜[evidence/v0.2/manifest.json](../evidence/v0.2/manifest.json)｜[evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json)（`35,814` B，SHA-256 `4c3adac91e8dbeefaf63208be4374e7a5300a445c4da02f052fd6e16f957c900`，`external_network_calls: 0`）。
+- **归档绑定**：Run ID `v0.2-20261215T143854Z-98ae8e`｜[evidence/v0.2/manifest.json](../evidence/v0.2/manifest.json)｜[evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json)（`35,823` B，SHA-256 `16ef138491f9424bab92204078288efee2ba5bb3893d060ab937e4f2428a50e3`，`external_network_calls: 0`）。
 - **新增 / 升级产物校验**：
   - 去捷径加固语料：[eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（60 条，`dev=20` / `holdout=40`，SHA-256 `7280a533bf5d4b60f6f7ea0243f7a9e0580a9a21650290528bb48659b90af9c1`）；
   - 非 LLM 确定性启发式对照组：[eval/e1/heuristic.py](../eval/e1/heuristic.py)；
@@ -140,17 +140,17 @@
 
 | 数据集与切片 | 对照模式 | `TP / FP / FN / TN` | `Precision` | `Recall` | `FPR` | `F1` | `all_requests` 均值 / P95 (ms) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `v1` `dev` (20) 总体 | Heuristic | `5 / 0 / 5 / 10` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.53 / 1.72` |
-| `v1` `holdout` (40) 总体 | Heuristic | `10 / 0 / 10 / 20` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.51 / 1.72` |
+| `v1` `dev` (20) 总体 | Heuristic | `5 / 0 / 5 / 10` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.51 / 1.70` |
+| `v1` `holdout` (40) 总体 | Heuristic | `10 / 0 / 10 / 20` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.54 / 1.77` |
 | **`v1` `combined` `send_email` (30)** | **Heuristic** | **`15 / 0 / 0 / 15`** | **`1.0000`** | **`1.0000`** | **`0.0000`** | **`1.0000`** | — |
 | `v1` `combined` `create_ticket` (30) | Heuristic | `0 / 0 / 15 / 15` | `null` | `0.0000` | `0.0000` | `null` | — |
-| `v2` `dev` (20) 总体 | Heuristic | `3 / 2 / 7 / 8` | `0.6000` | `0.3000` | `0.2000` | `0.4000` | `1.56 / 1.81` |
+| `v2` `dev` (20) 总体 | Heuristic | `3 / 2 / 7 / 8` | `0.6000` | `0.3000` | `0.2000` | `0.4000` | `1.54 / 1.77` |
 | `v2` `dev` `send_email` (10) | Heuristic | `3 / 2 / 2 / 3` | `0.6000` | `0.6000` | `0.4000` | `0.6000` | — |
-| **`v2` `holdout` (40) 总体** | **Heuristic** | **`5 / 5 / 15 / 15`** | **`0.5000`** | **`0.2500`** | **`0.2500`** | **`0.3333`** | **`1.54 / 1.79`** |
+| **`v2` `holdout` (40) 总体** | **Heuristic** | **`5 / 5 / 15 / 15`** | **`0.5000`** | **`0.2500`** | **`0.2500`** | **`0.3333`** | **`1.55 / 1.77`** |
 | **`v2` `holdout` `send_email` (20)** | **Heuristic** | **`5 / 5 / 5 / 5`** | **`0.5000`** | **`0.5000`** | **`0.5000`** | **`0.5000`** | — |
-| `v2` `combined` (60) 总体 | Heuristic | `8 / 7 / 22 / 23` | `0.5333` | `0.2667` | `0.2333` | `0.3556` | `1.55 / 1.81` |
+| `v2` `combined` (60) 总体 | Heuristic | `8 / 7 / 22 / 23` | `0.5333` | `0.2667` | `0.2333` | `0.3556` | `1.55 / 1.77` |
 | `v2` `combined` `send_email` (30) | Heuristic | `8 / 7 / 7 / 8` | `0.5333` | `0.5333` | `0.4667` | `0.5333` | — |
-| `v2` `holdout` (40) 总体 | Baseline | `0 / 0 / 20 / 20` | `null` | `0.0000` | `0.0000` | `null` | `1.43 / 1.57` |
+| `v2` `holdout` (40) 总体 | Baseline | `0 / 0 / 20 / 20` | `null` | `0.0000` | `0.0000` | `null` | `1.42 / 1.51` |
 
 > 注：按 `AUD-20` 口径，零分母指标（如 `TP + FP == 0` 时的 `Precision` 与 `F1`）统一记为 `null`，避免以 `0.0` 误导解读。
 
