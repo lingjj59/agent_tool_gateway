@@ -1,6 +1,6 @@
 # System Architecture & ADRs: `agent-tool-gateway`
 
-- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **设计依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)
 
 ---

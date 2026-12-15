@@ -1,6 +1,6 @@
 # System Specification: `agent-tool-gateway`
 
-- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **规格版本**：`v1.1`（沿袭 Commit 2 / `v0.1` 冻结基线，并同步对齐 `v0.2` 安全加固口径）
 - **前置依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)
 - **约束基线**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI；纯后端无 GUI、全本地假数据；主网关运行期严格零外网，仅离线 `eval/e1/` 与 `evaluator/` 按选项 B 豁免（严禁传输真实数据或 `X-Host-Token`）。

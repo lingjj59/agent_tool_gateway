@@ -1,6 +1,6 @@
 # Plan & Double-Layer Harness: `agent-tool-gateway`
 
-- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **所属阶段**：持续演进计划基线（源于第 1 步 Commit 3，同步更新至 `v0.2` 加固与 M6 交接演练阶段）
 - **上游依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)、[acceptance-matrix.md](./acceptance-matrix.md)、[architecture.md](./architecture.md)
 - **已锁定基线**：5 步前置流水线（①查限 `429` → ②扣预算 `budget_used += 1` → ③鉴权/路径 `403` → ④幂等 `200`/`409` → ⑤执行 `200`/挂起 `202`）、SQLite 5 表（`sessions`、`idempotency_records`、`tickets`、`approvals`、`mock_outbox`）+ 单行序列化 JSONL 审计日志。

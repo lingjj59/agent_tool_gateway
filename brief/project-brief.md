@@ -1,6 +1,6 @@
 # Project Brief: agent-tool-gateway
 
-- **仓库与本地目录名**：`ai-native-p3-security-agent`（原开题目录名：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **仓库与本地目录名**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录名：`agent_tool_gateway`）
 - **课题名称**：`agent-tool-gateway`（面向 AI Agent 的受控工具执行网关与审计回放系统）
 - **阶段**：Commit 1（开题立项）
 - **技术栈**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI（纯后端、全本地假数据；主网关 `v0.1` 运行期严格零外网，仅离线 E1 与 `evaluator/` 受控豁免）

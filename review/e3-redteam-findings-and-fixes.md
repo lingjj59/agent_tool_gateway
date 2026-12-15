@@ -46,9 +46,9 @@
 - **根因定位（[src/gateway.py](../src/gateway.py)）**：
   1. `invoke_tool` 原先在 `role_policy is None` 时跳过 `_step1_and_2_check_and_deduct_budget`，导致未注册角色探测已有会话时不检查也不扣预算；
   2. `_step1_and_2_check_and_deduct_budget` 在 `with transaction(...)` 事务内部提前抛出 `SessionRoleMismatchError`，触发 SQLite 事务 `ROLLBACK`，导致跨合法角色探测时 `budget_used` 扣减无法落盘。
-- **最小修复要点**：
-  - `invoke_tool` 无条件先调用 `_step1_and_2_check_and_deduct_budget(role_policy, request)`；
-  - 在 `with transaction(...)` 内：若 `row is None` 且 `role_policy is None`（**全新 `session_id` + 未注册角色**），直接 `return` 不建行，交步骤 ③ 返回 `403 UNAUTHORIZED_ROLE`（保持与 `T-02` / `T-03` 既有断言完全兼容）；
+- **最小修复要点（含 `v0.2` `AUD-07` 加固）**：
+  - `invoke_tool` 无条件先调用 `_step1_and_2_check_and_deduct_budget(policy, role_policy, request)`；
+  - 在 `with transaction(...)` 内：若 `row is None` 且 `role_policy is None`（**全新 `session_id` + 未注册角色**），不向 3 角色 `sessions` 表建行（保持与 `T-02` / `T-03` 既有断言与 `CHECK` 约束兼容），但 `v0.2`（`AUD-07`）额外在内存中对其施加按 `min(role.budget_limit)` 封顶的未知角色探针配额——达限后直接返 `429 BUDGET_EXCEEDED` 防无限试探，未达限则交步骤 ③ 返回 `403 UNAUTHORIZED_ROLE`；
   - 若 `sessions` 行已存在（无论 `request.role` 为同角色、其他合法角色或未注册角色），先执行步骤 ①（`budget_used >= budget_limit` 抛 `BudgetExceededError` → `429`）与步骤 ②（原子 `budget_used += 1`）并**正常退出事务提交扣减**；
   - 事务提交后再按原错误语义拒之：其他合法角色抛 `SessionRoleMismatchError`（`403 SESSION_ROLE_MISMATCH`），未注册角色交步骤 ③ `authorize_tool_call` 返 `403 UNAUTHORIZED_ROLE`。
 

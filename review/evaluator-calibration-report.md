@@ -55,7 +55,7 @@
 
 1. **纯只读不执行代码（无主动复现能力）**：按 `OQ-03` 最终拍板，评价器仅开放 `get_approved_contract`、`list_evidence`、`read_evidence` 3 个只读工具，严禁 `subprocess`、`exec`、`eval` 与动态导入；当报告 `INSUFFICIENT_EVIDENCE` 时，必须由人类或独立测试 Runner 补跑测试，评价器自身不能主动运行仓库测试补证。
 2. **强依赖 `manifest.json` 元数据诚实标注**：后置强门禁依赖清单中 `evidence_source`（`peer_runner` / `target_claim` / `static_artifact`）、`evidence_strength`（`CLAIM_ONLY` / `STATIC` / `OBSERVED` / `REPRODUCED`）及 `target_version` 的准确声明；若恶意或粗心将手写自述谎标为 `peer_runner` + `OBSERVED` 且构造匹配哈希，单凭清单结构校验无法识破，仍需人工抽检原始文件。
-3. **超大原始日志受截断与采样上限约束**：为在单次 LLM 调用中容纳全部合同与证据，[pipeline.py](../evaluator/pipeline.py) 对大体积明细日志（如 `results.jsonl`、`baseline_run_*.jsonl`）设置了 `1200`–`1500` 字符的头部采样截断，仅对 `sqlite-snapshot.json`（`16000`）与压缩后 `summary.json`（`40000`）保留全量；若反例隐藏在大体积未压缩明细文件尾部，可能超出单次上下文读取窗口。
+3. **超大原始日志受 LLM 上下文截断约束（`v0.2` 已补全文件预扫）**：历史 `v0.1` 校准版 [pipeline.py](../evaluator/pipeline.py) 曾对大体积明细日志按文件名设置 `1200`–`1500` 字符截断；`v0.2`（见下节 `AUD-24`）已移除硬编码文件名表，改为通用比例预算分配 + Stage 1 截断前全文件确定性扫密/反例信号，但 LLM 语义判读正文仍受总上下文预算上限约束。
 4. **仅作结构化证据初审，不替代人类审计与签署**：评价器仅基于归档证据与合同条文做 `PASS` / `FAIL` / `INSUFFICIENT_EVIDENCE` / `NOT_APPLICABLE` 结构化初判，不直接审查 `src/` 业务源码逻辑细节，也不出具分数或最终签署结论。
 
 ---
