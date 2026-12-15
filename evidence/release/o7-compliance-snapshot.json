@@ -1,7 +1,7 @@
 {
-  "run_id": "m6-20261215T135805Z-707e30",
+  "run_id": "m6-20261215T143902Z-03480b",
   "target_version": "v0.2",
-  "recorded_at_utc": "2026-12-15T13:58:14.831010+00:00",
+  "recorded_at_utc": "2026-12-15T14:39:11.921540+00:00",
   "frozen_static_files": [
     {
       "file": "README.md",
@@ -20,8 +20,8 @@
     },
     {
       "file": "release/known-limitations.md",
-      "bytes": 7794,
-      "sha256": "0da7908081af68d79f8cd6cdc36e661b9dfb3ac25f4be469429cfa82ab55f484"
+      "bytes": 10471,
+      "sha256": "ac146aa16dd33c49b24de81de46d63596cf271de2f9a8f5f68ef9c0c556b6674"
     },
     {
       "file": "policies/policy_v1.yaml",
