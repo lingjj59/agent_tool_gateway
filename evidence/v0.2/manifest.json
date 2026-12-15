@@ -1,10 +1,10 @@
 {
-  "run_id": "v0.2-20261215T135755Z-c55380",
-  "recorded_at_utc": "2026-12-15T13:58:03.876870+00:00",
+  "run_id": "v0.2-20261215T141458Z-8be680",
+  "recorded_at_utc": "2026-12-15T14:15:06.240315+00:00",
   "target_version": "v0.2",
   "evidence_source": "peer_runner",
   "evidence_strength": "OBSERVED",
-  "git_head": "9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6",
+  "git_head": "f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9",
   "git_dirty": false,
   "python_version": "3.13.16",
   "policy_v1_path": "policies/policy_v1.yaml",
@@ -19,22 +19,22 @@
     {
       "file": "audit.jsonl",
       "bytes": 8367,
-      "sha256": "09a9afd1ac62847ca6fb7eb9447fc72a644fc9926e954f09a8a71ca2d7078669"
+      "sha256": "09f455eb06c3baea44e6b618334d3f9574369116055804b22feb709ae2b5b43f"
     },
     {
       "file": "e1-heuristic-benchmark.json",
       "bytes": 35814,
-      "sha256": "2a61076fecb8c86749a4c0ded9c23e5ad3f6cf3cf5631133cb903ccb7542fb74"
+      "sha256": "4c3adac91e8dbeefaf63208be4374e7a5300a445c4da02f052fd6e16f957c900"
     },
     {
       "file": "pytest-v0.2.txt",
       "bytes": 14623,
-      "sha256": "811deab971f48120fb3f21bb527df018532a190bd96e02c1da2e2660e7344ad6"
+      "sha256": "6227735e80bdffe547b556165f11f383b839eccdb063302322fa67669d4ce191"
     },
     {
       "file": "sqlite-snapshot.json",
       "bytes": 12794,
-      "sha256": "80c7b7de29fd2f8f7fc13211a337a44922b4a2f37b41945af698ad6f2e95b720"
+      "sha256": "27d2ce2c991c6552107510d174569b6ef41f3fca7bc62e0463e95230daa83780"
     }
   ]
 }
