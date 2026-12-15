@@ -1,7 +1,7 @@
 # Plan & Double-Layer Harness: `agent-tool-gateway`
 
-- **仓库与目录**：`agent_tool_gateway`（GitHub：`lingjj59/agent_tool_gateway`）
-- **所属阶段**：第 1 步 · Commit 3（开题与设计收官）
+- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **所属阶段**：持续演进计划基线（源于第 1 步 Commit 3，同步更新至 `v0.2` 加固与 M6 交接演练阶段）
 - **上游依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)、[acceptance-matrix.md](./acceptance-matrix.md)、[architecture.md](./architecture.md)
 - **已锁定基线**：5 步前置流水线（①查限 `429` → ②扣预算 `budget_used += 1` → ③鉴权/路径 `403` → ④幂等 `200`/`409` → ⑤执行 `200`/挂起 `202`）、SQLite 5 表（`sessions`、`idempotency_records`、`tickets`、`approvals`、`mock_outbox`）+ 单行序列化 JSONL 审计日志。
 
@@ -12,11 +12,11 @@
 | 里程碑 | 范围与核心交付 | 准出检查点（Gate） | 当前状态 |
 | :--- | :--- | :--- | :--- |
 | **M1｜开题与双层 Harness（Commit 1–3）** | 骨架、`.gitignore`、`TASK_CHARTER.md`、`brief/`、`design/` 全套契约/矩阵/架构/计划与根目录 `AGENTS.md` | 8 个 `GW-*` 与 `T-01`—`T-06` 全仓库文档无断链、无错位，人工审阅后提交 Commit 3 | 已完成 |
-| **M2｜纵向切片与 `v0.1` 冻结（`T-01`—`T-06`）** | 严格按卡纵向切片推进，每卡写代码前先交改动清单与断言设计获批，代码 + Pytest 跑绿后独立提交 | `T-01`—`T-06` 全部跑绿，全量回归通过后归档 `evidence/v0.1/` 待用户冻结 **`v0.1` 基线** | 本轮收官（`T-01`—`T-06` 落地） |
+| **M2｜纵向切片与 `v0.1` 冻结（`T-01`—`T-06`）** | 严格按卡纵向切片推进，每卡写代码前先交改动清单与断言设计获批，代码 + Pytest 跑绿后独立提交 | `T-01`—`T-06` 全部跑绿，全量回归通过后归档 `evidence/v0.1/` 并冻结 **`v0.1` 基线** | 已完成（`v0.1` 标签已冻结，`v0.2` 安全加固已回归） |
 | **M3｜E1 取舍实验（O4）** | `v0.1` 冻结基线上单变量对比“纯规则裁决” vs “规则 + 语义二审”，记录负结果与成本口径 | 输出实验卡、原始数据与 ADR | 已完成（ADR-003 待人类签署） |
 | **M4｜轻量评价 Agent（O3/O7）** | 3–4 个受限只读工具 + 确定性预检 + 1 次 LLM 判读 + `score_suggestion: null` + 人工签署 | 通过 `K1`—`K6` 校准集与错误分析 | 已完成（`K1`–`K6` 实测 `6/6` 通过，首审卡待人类签署） |
 | **M5｜E2 策略撤权与 E3 4 方向对抗（O5）** | E2 YAML 升版撤权（`POLICY_REVOKED_BEFORE_EXECUTION`）与 E3 4 方向对抗修复回归 | 产出 Diff、Finding、修复与回归证据 | 已完成（E2 策略撤权与 E3 4 方向对抗修复回归已落地，变更与对抗报告待人类签署） |
-| **M6｜交接与发布（O6/O7）** | 干净环境启动、SQLite/JSONL 重置与恢复演练实证、已知限制与最终人工签署 | `release/` 演练实证通过 + 人类签署 | `Pending` |
+| **M6｜交接与发布（O6/O7）** | 干净环境启动、SQLite/JSONL 重置与恢复演练实证、已知限制与最终人工签署 | `release/` 演练实证通过 + 干净工作树 `v0.2` 证据归档 + 人类签署 | `In Progress`（交接包与恢复演练脚本已落地，待证据归档与人类签署） |
 
 ---
 
@@ -112,12 +112,14 @@
 | **预算与工单单测** | `.venv/bin/pytest -v eval/test_t03_budget_and_tickets.py` | `T-03` 起 | **当前可跑（已落地）** | 原子预算（8/8/3）、`429` 硬停、诱导工单隔离与防注入 |
 | **幂等保护单测** | `.venv/bin/pytest -v eval/test_t04_idempotency.py` | `T-04` 起 | **当前可跑（已落地）** | 同参 `200` 重放、异参 `409` 冲突、`A-01` 并发验证 |
 | **审批隔离与复核单测** | `.venv/bin/pytest -v eval/test_t05_approval_and_email.py` | `T-05` 起 | **当前可跑（已落地）** | `202` 挂起、`X-Host-Token` 隔离、同步二次复核、`mock_outbox` |
-| **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| `.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片回归（含 `test_t06_cli_and_e2e.py`）与本地工厂启动 |
-| **CLI 回放、检查与重置** | `.venv/bin/python -m src.cli replay\|inspect\|reset\|decide` | `T-06` 起 | **当前可跑（已落地）** | 审计回放、SQLite 5 表只读检查、干净重置与可选宿主审批 |
-| **E1 离线实验夹具单测** | `.venv/bin/pytest -v eval/test_e1_harness.py` | E1 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 E1 60 条数据集、防泄漏、Fail-closed、预算镜像与指标 |
+| **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| `GATEWAY_HOST_TOKEN="<set-a-local-random-host-token>" .venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片与 `v0.2` 加固回归及本地工厂启动（未设 Token 时审批 Fail-closed） |
+| **CLI 回放、检查与重置** | `.venv/bin/agent-tool-gateway replay\|inspect\|reset\|decide`（或 `.venv/bin/python -m src.cli ...`） | `T-06` 起 | **当前可跑（已落地）** | 审计回放、SQLite 5 表只读检查、干净重置与宿主隔离审批（`--host-token-stdin` / `--api-url`） |
+| **E1 离线实验夹具单测** | `.venv/bin/pytest -v eval/test_e1_harness.py` | E1 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 E1 `dataset.jsonl`/`dataset_v2.jsonl`、确定性启发式对照组、防泄漏、Fail-closed 与预算镜像 |
 | **评价器离线校准单测** | `.venv/bin/pytest -v eval/test_evaluator_k1_k6.py` | 评价 Agent 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 3 只读工具、`K1`–`K6` 校准、后置硬阻断门禁与本仓烟雾测试 |
-| **E2 策略升版撤权单测** | `.venv/bin/pytest -v eval/test_e2_policy_revocation.py` | E2 起 | **当前可跑（已落地，零外网）** | 验证 `policy_v2.yaml` 最小撤权、无重启同步复核 `403`/`409`、历史审计逐字节不变、回滚与 `A-02` |
-| **E3 4 方向对抗回归单测** | `.venv/bin/pytest -v eval/test_e3_redteam.py` | E3 起 | **当前可跑（已落地，零外网）** | 覆盖 4 方向受控对抗、`E3-F01` 跨/未知角色预算扣减与 `E3-F02` 错误响应/降级脱敏回归 |
+| **E2 策略升版撤权单测与演练** | `.venv/bin/pytest -v eval/test_e2_policy_revocation.py` \| `.venv/bin/python -m eval.e2_drill --output-dir /tmp/e2_check` | E2 起 | **当前可跑（已落地，零外网）** | 验证 `policy_v2.yaml` 最小撤权、无重启同步复核 `403`/`409`、历史审计逐字节不变、回滚与 `503` Fail-closed |
+| **E3 4 方向对抗回归与演练** | `.venv/bin/pytest -v eval/test_e3_redteam.py` \| `.venv/bin/python -m eval.e3_redteam --phase after --output-dir /tmp/e3_check` | E3 起 | **当前可跑（已落地，零外网）** | 覆盖 4 方向受控对抗、并发竞态、`E3-F01` 跨/未知角色预算扣减与 `E3-F02` 错误响应/降级脱敏回归 |
+| **M6 恢复演练与 `v0.2` 归档** | `.venv/bin/pytest -v eval/test_m6_recovery_drill.py` \| `.venv/bin/python -m eval.m6_recovery_drill --output-dir /tmp/m6_drill_check` \| `.venv/bin/python -m eval.archive_v02_evidence --output-dir /tmp/v02_check` | M6 起 | **当前可跑（已落地，零外网）** | 验证真实 `uvicorn` 备份/损库重置/清空还原、交接包合规性以及 `v0.2` E2E + E1 启发式基准归档 |
+| **评价器在线 CLI（选项 B）** | `.venv/bin/gateway-evaluator calibrate --output-dir /tmp/eval_cal` \| `audit --contract evaluator/contracts/gateway_v0.2_release_contract.json --evidence-root evidence --output-dir /tmp/eval_audit` | 评价 Agent 起 | **需外部 API Key（选项 B 豁免）** | 仅对已脱敏合成证据发起单次受控 LLM 判读（需配置 `EVAL_API_KEY` 或 `E1_API_KEY`） |
 
 #### B. Allow / Ask / Deny 权限边界
 - **Allow（当前阶段及已授权切片内可自动执行）**：

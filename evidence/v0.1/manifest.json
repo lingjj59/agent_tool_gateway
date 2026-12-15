@@ -9,11 +9,12 @@
   "python_version": "3.13.16",
   "pytest_command": ".venv/bin/pytest -v eval/",
   "pytest_summary": "39 passed",
+  "path_sanitization_note": "AUD-31 privacy scrub: replaced 3 absolute host repository prefixes in pytest-v0.1.txt with <REPO_ROOT> while keeping all 39 historical v0.1 test lines and summary intact; bytes and sha256 refreshed accordingly.",
   "artifacts": [
     {
       "file": "pytest-v0.1.txt",
-      "bytes": 6174,
-      "sha256": "0efd3df23dde2816884343de2dbe77908d1391557a5d2c84581f4cd8322e57e5"
+      "bytes": 5997,
+      "sha256": "ccd1932adb33c061bb89f1a60c5e9949b198c2aafebb277761fad12cfc05416f"
     },
     {
       "file": "audit.jsonl",

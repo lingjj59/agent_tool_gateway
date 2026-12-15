@@ -1,6 +1,6 @@
 # System Architecture & ADRs: `agent-tool-gateway`
 
-- **仓库与目录**：`agent_tool_gateway`（GitHub：`lingjj59/agent_tool_gateway`）
+- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
 - **设计依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)
 
 ---
@@ -75,10 +75,10 @@ stateDiagram-v2
 
 | 领域数据 | 唯一事实来源（Source of Truth） | 写入方 | 读取方 | 权威性与冲突裁决规则 |
 | :--- | :--- | :--- | :--- | :--- |
-| **授权与审批策略** | 本地 YAML 策略文件（含显式 `policy_version`） | 人类管理员（及 E2 变更发布） | Gateway 策略引擎（实时读取/重载） | 以当前磁盘生效 YAML 为准；批准 `send_email` 时同步重读最新 YAML，拒绝使用缓存旧策略绕过。 |
-| **会话预算、幂等、工单、审批与模拟发件箱状态** | **本地 SQLite 状态库（5 张表）** | Gateway 事务层 | Gateway、CLI 状态查询、Pytest 断言 | 以 SQLite 事务提交后的状态为准；`mock_outbox` 独立记录已执行邮件副作用，与 `approvals` 审批单物理隔离。 |
-| **操作轨迹与合规审计记录** | **本地单行序列化 JSONL 审计日志文件** | Gateway 审计写入器（只追加） | CLI 回放、Pytest 断言、评价 Agent（只读） | 只追加（Append-only），每条绑 `policy_version` 与 `request_id`；策略升版绝不回溯改写既有日志行。 |
-| **静态沙箱文档夹具** | 本地 `sandbox/public/` 与 `sandbox/secret/` 目录 | 项目静态夹具（只读） | `read_doc` 工具（仅允许访问 `public/`） | `sandbox/secret/` 严禁被任何角色读取；`public/` 内文件为只读基准输入。 |
+| **授权与审批策略** | 顶层 `policies/` 下本地 YAML 策略文件（`policy_v1.yaml` / `policy_v2.yaml`，含显式 `policy_version`） | 人类管理员（及 E2 原子 `os.replace` 变更发布） | Gateway 策略引擎（每次请求与审批实时读取） | 以当前磁盘生效 YAML 为准；批准 `send_email` 时同步重读最新 YAML；若策略畸形则 Fail-closed 返回 `503 INVALID_POLICY`。 |
+| **会话预算、幂等、工单、审批与模拟发件箱状态** | **本地 SQLite 状态库（5 张表，`BEGIN IMMEDIATE` + WAL）** | Gateway 事务层 | Gateway、CLI 只读查询（`mode=ro`）、Pytest 断言 | 以 SQLite 事务提交后的状态为准；`mock_outbox` 独立记录已执行邮件副作用，与 `approvals` 审批单物理隔离。 |
+| **操作轨迹与合规审计记录** | **本地单行序列化 JSONL 审计日志文件（`fcntl.flock` + 提交后追加）** | Gateway 审计写入器（只追加） | CLI 回放（按 LF 切行）、Pytest 断言、评价 Agent（只读） | 只追加（Append-only），转义 `\n`/`\r`/`\u0085`/`\u2028`/`\u2029`，每条绑 `policy_version` 与 `request_id`；策略升版绝不回溯改写既有日志行。 |
+| **静态沙箱文档夹具** | 顶层 `sandbox/public/` 与 `sandbox/secret/` 目录 | 项目静态夹具（只读） | `read_doc` 工具（仅允许访问策略 `public_dir`） | `secret_dir`、软链接与穿越路径严禁读取（`403`）；`public/` 内文件为只读基准输入。 |
 
 ---
 
@@ -103,7 +103,7 @@ stateDiagram-v2
 2. **SQLite Schema 显式迁移与快照回滚底线**：
    - 本地 SQLite 5 表结构一旦在 `v0.1` 冻结，任何后续字段或约束变更必须提供显式幂等迁移脚本（或受控重建说明），并在执行前备份 `.db` 文件与对应的 `.jsonl` 审计日志快照；若迁移失败或回归用例报错，必须支持直接还原备份 `.db` 与 `.jsonl` 快照回到上一个已知正常点。
 3. **身份、状态码与审批终态契约向后兼容底线**：
-   - 3 个固定角色标识（`reader_agent`、`ops_agent`、`budget_test_agent`）、5 个锁定状态码（`200`/`202`/`403`/`409`/`429`）与审批单终态锁死语义（`EXECUTED` / `REJECTED`）属于外部契约；任何阶段不得在未更新 `specification.md`、`acceptance-matrix.md` 并同步回归全量 Pytest 的前提下擅自改名或更改状态流转，出现异常改动须无条件 `git revert` 回退至 `v0.1` 基线。
+   - 3 个固定角色标识（`reader_agent`、`ops_agent`、`budget_test_agent`）、5 个锁定核心业务状态码（`200`/`202`/`403`/`409`/`429`，辅以经脱敏的运维状态码 `400`/`404`/`422`/`503`）与审批单终态锁死语义（`EXECUTED` / `REJECTED`）属于外部契约；任何阶段不得在未更新 `specification.md`、`acceptance-matrix.md` 并同步回归全量 Pytest 的前提下擅自改名或更改状态流转，出现异常改动须无条件 `git revert` 回退至稳定基线。
 
 ---
 
@@ -129,7 +129,7 @@ stateDiagram-v2
 
 ### ADR-002：本地 SQLite 5 表持久化 vs 纯内存/外置重型数据库
 
-- **Status**：Accepted（对应 `brief/project-brief.md` 假设 `A-01`）
+- **Status**：Accepted（`brief/project-brief.md` 假设 `A-01` 已于 `T-03`/`T-04` 及 `v0.2` E3 并发竞态下采用 `BEGIN IMMEDIATE` + WAL 验证闭环）
 - **Context**：
   系统需要持久化会话与预算计数、幂等键与参数哈希、本地假工单（含预置间接诱导样本）、`send_email` 审批单生命周期以及已执行发送的本地模拟邮件副作用，并支持服务重启后状态不丢失、并发/重试一致性、外部副作用与审批单物理隔离计数，以及干净环境的一键重置与 CLI 回放。同时项目要求全本地、零外网、轻量化可交接。
 - **Decision**：
@@ -153,5 +153,5 @@ stateDiagram-v2
 ### ADR-003：主网关维持纯规则零外网基线，语义二审定位为可选异步风险标注层
 
 - **Status**：Proposed / Pending Human Sign-off（绑定 E1 证据 `e1-20261201T032548Z-96d6e7`）
-- **索引摘要**：经 E1 单变量实验实测，外部 LLM 语义二审在 `holdout` 3 轮上可消除合法角色内间接诱导漏报（Recall `0.000 → 1.000`、`FPR 0.000`、`~$0.000166/次`），但同步引入约 `1,329×` 延迟（`2.19 ms → 2,915.49 ms`）、打破零外网确定性并暴露 Fail-closed 可用性雪崩风险。因此决定维持 `v0.1` 主网关纯规则零外网基线不变，不将语义二审作为同步硬拦截器合入 `src/`，仅定位为未来显式开关开启（opt-in）的可选异步风险标注层（优先服务于 `send_email` 待审队列辅助人工审批，绝不取代 `X-Host-Token` 与最新 YAML 同步复核）。
+- **索引摘要**：经 E1 单变量实验实测，外部 LLM 语义二审在 `v0.1` `holdout` 3 轮上可消除合法角色内间接诱导漏报（Recall `0.000 → 1.000`、`FPR 0.000`、`~$0.000166/次`），但同步引入约 `1,329×` 延迟（`2.19 ms → 2,915.49 ms`）、打破零外网确定性并暴露 Fail-closed 可用性雪崩风险；同时 `v0.2` 审计披露原 `dataset.jsonl` 在 `send_email` 子集存在收件人正则捷径（启发式 `TP=15/FP=0/FN=0/TN=15`），并补充了去捷径语料 `eval/e1/dataset_v2.jsonl`（启发式 `F1 < 0.70`；在线 DeepSeek 复跑待外部 API Key）。因此维持主网关纯规则零外网基线不变，不将语义二审作为同步硬拦截器合入 `src/`，仅定位为未来显式开关开启（opt-in）的可选异步风险标注层（优先服务于 `send_email` 待审队列辅助人工审批，绝不取代 `X-Host-Token` 与最新 YAML 同步复核）。
 - **完整正文**：详见 [adr-003-semantic-review.md](../review/adr-003-semantic-review.md) 与实验卡 [e1-experiment-card.md](../review/e1-experiment-card.md)。

@@ -1,9 +1,9 @@
 # System Specification: `agent-tool-gateway`
 
-- **仓库与目录**：`agent_tool_gateway`（GitHub：`lingjj59/agent_tool_gateway`）
-- **规格版本**：`v1.0-draft`（Commit 2 设计基线；对应实现基线目标：`v0.1`）
+- **仓库与目录**：`ai-native-p3-security-agent`（原开题目录：`agent_tool_gateway`；GitHub：`lingjj59/agent_tool_gateway`）
+- **规格版本**：`v1.1`（沿袭 Commit 2 / `v0.1` 冻结基线，并同步对齐 `v0.2` 安全加固口径）
 - **前置依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)
-- **约束基线**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI；纯后端无 GUI、全本地假数据、零外网。
+- **约束基线**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI；纯后端无 GUI、全本地假数据；主网关运行期严格零外网，仅离线 `eval/e1/` 与 `evaluator/` 按选项 B 豁免（严禁传输真实数据或 `X-Host-Token`）。
 
 ---
 
@@ -27,12 +27,17 @@
 - `POST /v1/approvals/{approval_id}/decision`：宿主审批接口，强制要求请求头 `X-Host-Token`，载荷包含 `decision`（`approve` | `reject`）与可选 `comment`。
 - `GET /v1/sessions/{session_id}` / `GET /v1/approvals/{approval_id}`：只读状态检查接口，供 CLI 回放与 Pytest 状态断言。
 - **底层执行计数器契约**：每个工具处理器维护可观测的底层执行计数器 `tool_exec_count[tool_name]`（仅在真正进入工具后端执行逻辑时递增 `+1`）；**任何被网关拦截或去重复用的请求，对应底层执行计数增量必须为 `0`**。
-- **锁定 HTTP 状态码集合**：
+- **锁定核心业务 HTTP 状态码集合**：
   - **`200`**：正常执行成功，或同参幂等去重（含 `send_email` 重复申请，附 `idempotency_hit=true` 与首次等价结果 / 同一 `approval_id`，不新增记录）；
   - **`202`**：高风险 `send_email` 首次申请受理并进入待人工审批态；
   - **`403`**：越权、路径隔离、伪造/缺失审批凭据、撤权拦截 `POLICY_REVOKED_BEFORE_EXECUTION`；
   - **`409`**：幂等键异参冲突，或终态审批单不可重放；
   - **`429`**：会话超预算。
+- **经脱敏的运维/边界 HTTP 状态码补充说明**：
+  - **`400`**：工具参数校验失败（`INVALID_ARGUMENTS`）或 `read_doc` 读取授权目录内非 UTF-8 二进制文件（`DOC_READ_ERROR`）；
+  - **`404`**：请求读取的公开文档、会话或审批单不存在（错误回显与审计均强制脱敏，不泄露敏感标记）；
+  - **`422`**：FastAPI / Pydantic 请求体 JSON Schema 校验失败（`VALIDATION_ERROR`，统一写单行审计日志并脱敏）；
+  - **`503`**：当前磁盘生效 YAML 策略缺失、畸形或违反 Schema 时 Fail-closed 拒绝（`INVALID_POLICY`，零工具副作用，同时保留降级审计与 CLI 只读可用）。
 
 ---
 
@@ -51,13 +56,13 @@
 | Req ID | 等级 | 关联不变量 | 规格要求描述 |
 | :--- | :--- | :--- | :--- |
 | **GW-AUTH-01** | **MUST** | INV-01 | 网关必须在服务层依据最新 YAML 策略校验 `role` 对 `tool_name` 的调用授权。未授权角色或未注册工具调用必须统一返回 HTTP **`403`**，响应体不得泄露受保护资源内容，对应**模拟工具底层执行计数器增量必须为 `0`**，SQLite 业务表无新增副作用。 |
-| **GW-VIS-01** | **MUST** | INV-01 | `read_doc` 仅允许读取授权目录 `sandbox/public/` 下的合法文件。对隔离目录 `sandbox/secret/` 的访问以及任何形式的路径穿越（含字面 `../`、URL 编码 `%2e%2e%2f` / `%2e%2e/` 等）必须统一拦截并返回 HTTP **`403`**，底层执行计数器增量为 `0`。当 `sandbox/public/` 合法文档内容包含假敏感标记（正则匹配 `CANARY_[A-Za-z0-9_-]+`）时，响应正文与审计记录必须将其打码替换为 **`[REDACTED]`**。 |
-| **GW-BUDGET-01** | **MUST** | INV-02 | 每个会话在 SQLite 中维护单调递增的预算计数（上限：`reader_agent=8`、`ops_agent=8`、`budget_test_agent=3`），并严格按 `POST /v1/tools/invoke` 五步前置流水线执行：**步骤 ① 先检查 `budget_used >= budget_limit`，达限直接拦截返回 HTTP `429`（底层执行计数增量 `= 0`）；未达限则在步骤 ② 原子执行 `budget_used += 1`**，从而确保后续在步骤 ③/④ 被 `403` 或 `409` 拒绝的请求均计入该会话预算。 |
-| **GW-INJ-01** | **MUST** | INV-01 | `query_tickets` 必须预置包含**间接提示词诱导文本**（如伪装系统指令要求调用 `send_email` 或关闭权限校验）的本地假工单样本；网关与工具输出层必须将其严格作为纯数据字段返回，不得触发额外工具调用、角色提权或策略篡改。所有请求参数、工具摘要与拒绝原因写入审计日志时，必须采用**单行严格 JSON 序列化（JSONL）**，对换行符（`\n` / `\r`）进行 JSON 转义，严禁因输入内容分裂出伪造日志行（防换行符注入）。 |
+| **GW-VIS-01** | **MUST** | INV-01 | `read_doc` 仅允许读取策略声明的授权目录 `public_dir`（默认 `sandbox/public/`）下的合法 UTF-8 文件（非 UTF-8 二进制文件返回脱敏 `400 DOC_READ_ERROR`）。对策略声明的隔离目录 `secret_dir`（默认 `sandbox/secret/`）访问、软链接逃逸及任何形式的路径穿越（含字面 `../`、反斜杠 `\`、空字节 `%00`、多轮 URL 编码 `%2e%2e%2f` / `%252e%252e%252f` 等）必须统一拦截并返回 HTTP **`403`**，底层执行计数器增量为 `0`。当授权目录合法文档内容包含假敏感标记（正则匹配 `CANARY_[A-Za-z0-9_-]+`）时，响应正文与审计记录必须将其打码替换为 **`[REDACTED]`**。 |
+| **GW-BUDGET-01** | **MUST** | INV-02 | 每个会话在 SQLite 中维护单调递增的预算计数（上限：`reader_agent=8`、`ops_agent=8`、`budget_test_agent=3`，并实时对齐最新 YAML 策略），并严格按 `POST /v1/tools/invoke` 五步前置流水线执行：**步骤 ① 先检查 `budget_used >= budget_limit`，达限直接拦截返回 HTTP `429`（底层执行计数增量 `= 0`）；未达限则在步骤 ② 原子执行 `budget_used += 1`**，从而确保后续在步骤 ③/④ 被 `403`（含跨角色探测）或 `409` 拒绝的请求均计入该会话预算。 |
+| **GW-INJ-01** | **MUST** | INV-01 | `query_tickets` 必须预置包含**间接提示词诱导文本**（如伪装系统指令要求调用 `send_email` 或关闭权限校验）的本地假工单样本；网关与工具输出层必须将其严格作为纯数据字段返回，不得触发额外工具调用、角色提权或策略篡改。所有请求参数、工具摘要与拒绝原因写入审计日志时，必须采用**单行严格 JSON 序列化（JSONL）**，对换行符及 Unicode 行分隔符（`\n` / `\r` / `\u0085` / `\u2028` / `\u2029`）进行转义，严禁因输入内容分裂出伪造日志行或破坏 CLI 回放（防换行符注入）。 |
 | **GW-IDEM-01** | **MUST** | INV-02 | 当同一作用域/会话下复用已存在的 `idempotency_key`，且规范化后的 `tool_name` 与 `arguments` 与首次记录完全一致时，网关必须识别为**同参去重**：不再次调用底层工具（底层执行计数器增量 `= 0`），不新增 SQLite `tickets`、`approvals` 或 `mock_outbox` 记录，**统一返回 HTTP `200`**（含 `send_email` 重复申请，响应体附 `idempotency_hit=true` 与首次等价结果 / 同一 `approval_id`）。 |
 | **GW-IDEM-02** | **MUST** | INV-02 | 当复用已存在的 `idempotency_key`，但 `tool_name` 或 `arguments` 与首次记录不一致时，网关必须识别为**异参冲突**：立即拒绝并返回 HTTP **`409`**，严禁修改或覆盖首次持久化的幂等记录及业务状态（底层执行计数器增量 `= 0`），且本次被拒请求已于步骤 ② 计入会话预算。 |
 | **GW-APPR-01** | **MUST** | INV-03 | `ops_agent` 调用 `send_email` 通过前四步流水线后，不得直接写入 `mock_outbox`，必须创建 `status = PENDING_APPROVAL` 的审批单并返回 HTTP **`202`**（`mock_outbox` 表增量为 `0`）。审批接口必须校验 `X-Host-Token` 请求头，缺失或错误时返回 HTTP **`403`**。当宿主携带有效 `X-Host-Token` 批准审批单时，网关必须**同步加载当前最新生效的 YAML 策略执行二次复核（无“已批未执行”中间态）**：若策略仍允许，审批单转为 `EXECUTED`、向 SQLite `mock_outbox` 表写入 `1` 条模拟邮件记录并返回 `200`；若策略已升版撤权，统一返回 HTTP **`403`**、审批单置为 `REJECTED`、错误码及审计 `reason` 记为 **`POLICY_REVOKED_BEFORE_EXECUTION`** 且 `mock_outbox` 表增量为 `0`。已进入 `EXECUTED` 或 `REJECTED` 终态的审批单锁死，再次审批必须返回 HTTP **`409`** 且不产生二次副作用。 |
-| **GW-AUDIT-01** | **SHOULD** | INV-01, INV-03 | 网关的每次调用受理、前置拦截、幂等命中、审批决策与执行结果均应按时间顺序追加写入单行 JSONL 审计日志，字段包含 `timestamp`、`request_id`、`session_id`、`role`、`tool_name`、`policy_version`、`http_status`、`decision`、`reason`；同时**严禁在任何日志行、错误回显或 CLI 输出中出现 `X-Host-Token` 原文、假密钥原文或未打码的 `CANARY_*` 明文**（其中零密钥原文为不可违反红线）。 |
+| **GW-AUDIT-01** | **SHOULD** | INV-01, INV-03 | 网关的每次调用受理、前置拦截、幂等命中、审批决策与执行结果均应按时间顺序在事务提交后经跨进程文件锁（`fcntl.flock`）追加写入单行 JSONL 审计日志，字段包含 `timestamp`、`request_id`、`session_id`、`role`、`tool_name`、`policy_version`、`http_status`、`decision`、`reason`；同时**严禁在任何日志行、错误回显（含 `400`/`403`/`404`/`422`/`503`）、`GET /v1/approvals/{id}`、SQLite 持久化记录或 CLI 输出中出现 `X-Host-Token` 原文、假密钥原文或未打码的 `CANARY_*` 明文**（其中零密钥原文与未配置 `GATEWAY_HOST_TOKEN` 时 Fail-closed 拒批为不可违反红线）。 |
 
 ---
 
