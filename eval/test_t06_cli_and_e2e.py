@@ -468,13 +468,18 @@ def test_cli_decide_api_url_mode_aud01(tmp_path: Path) -> None:
                 "approve",
                 "--host-token-stdin",
             ],
-            env_overrides={"GATEWAY_HOST_TOKEN": None},
+            env_overrides={
+                "GATEWAY_HOST_TOKEN": None,
+                "HTTP_PROXY": "http://127.0.0.1:1",
+                "HTTPS_PROXY": "http://127.0.0.1:1",
+                "ALL_PROXY": "http://127.0.0.1:1",
+            },
             stdin_text=BAD_TOKEN + "\n",
         )
         assert res_bad.returncode == 1
         assert json.loads(res_bad.stdout)["error_code"] == "INVALID_HOST_TOKEN"
 
-        # Valid token over --api-url -> 200 EXECUTED -> exit 0.
+        # Valid token over --api-url -> 200 EXECUTED -> exit 0 (even with dead proxy env set).
         res_ok = _run_cli(
             cfg,
             [
@@ -489,7 +494,12 @@ def test_cli_decide_api_url_mode_aud01(tmp_path: Path) -> None:
                 "Remote OK",
                 "--host-token-stdin",
             ],
-            env_overrides={"GATEWAY_HOST_TOKEN": None},
+            env_overrides={
+                "GATEWAY_HOST_TOKEN": None,
+                "HTTP_PROXY": "http://127.0.0.1:1",
+                "HTTPS_PROXY": "http://127.0.0.1:1",
+                "ALL_PROXY": "http://127.0.0.1:1",
+            },
             stdin_text=HOST_TOKEN + "\n",
         )
         assert res_ok.returncode == 0, res_ok.stderr

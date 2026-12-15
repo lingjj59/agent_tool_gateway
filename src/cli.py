@@ -229,7 +229,8 @@ def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> int:
         if args.comment is not None:
             req_payload["comment"] = args.comment
         try:
-            resp = httpx.post(url, headers=headers, json=req_payload, timeout=15.0)
+            with httpx.Client(trust_env=False, timeout=15.0) as client:
+                resp = client.post(url, headers=headers, json=req_payload)
         except httpx.HTTPError as exc:
             err_msg = sanitize_value(str(exc), compiled, secrets, placeholder)
             sys.stderr.write(f"error: failed to call approval endpoint: {err_msg}\n")
