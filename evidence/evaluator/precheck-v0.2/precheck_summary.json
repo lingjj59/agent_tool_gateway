@@ -1,0 +1,420 @@
+{
+  "run_id": "precheck-v0.2-20261215T141506Z-9beb78",
+  "recorded_at_utc": "2026-12-15T14:15:06.430715Z",
+  "target_version": "v0.2",
+  "contract_path": "evaluator/contracts/gateway_v0.2_release_contract.json",
+  "contract_version": "2026-12-15-v2",
+  "contract_sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4",
+  "requirement_ids": [
+    "GW-AUTH-01",
+    "GW-VIS-01",
+    "GW-BUDGET-01",
+    "GW-INJ-01",
+    "GW-IDEM-01",
+    "GW-IDEM-02",
+    "GW-APPR-01",
+    "GW-AUDIT-01",
+    "E1-O4-01",
+    "E2-O5-01",
+    "E3-O5-02",
+    "M6-O6-01",
+    "M6-O7-01",
+    "GW-UI-A11Y-01"
+  ],
+  "requirement_count": 14,
+  "code_git_head": "f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9",
+  "evidence_git_head": "d40d998d7fabdf901afdf43665d31a5c93d064e0",
+  "git_dirty": false,
+  "live_llm_call_executed": false,
+  "live_llm_status": "pending_external_api_key",
+  "score_suggestion": null,
+  "human_signoff": "pending",
+  "precheck_summary": {
+    "total_manifests": 7,
+    "total_evidence_items": 35,
+    "valid_same_version_count": 19,
+    "wrong_version_count": 16,
+    "hash_mismatch_count": 0,
+    "valid_evidence_ids": [
+      "e2/audit.jsonl",
+      "e2/policy-diff.patch",
+      "e2/pytest-e2.txt",
+      "e2/sqlite-snapshot.json",
+      "e3/after-fix-verification.json",
+      "e3/audit.jsonl",
+      "e3/pytest-e3.txt",
+      "e3/sqlite-snapshot.json",
+      "release/audit-after-restore.jsonl",
+      "release/audit-before-wipe.jsonl",
+      "release/o7-compliance-snapshot.json",
+      "release/pytest-clean-env.txt",
+      "release/recovery-drill-report.json",
+      "release/sqlite-after-restore.json",
+      "release/sqlite-before-wipe.json",
+      "v0.2/audit.jsonl",
+      "v0.2/e1-heuristic-benchmark.json",
+      "v0.2/pytest-v0.2.txt",
+      "v0.2/sqlite-snapshot.json"
+    ],
+    "wrong_version_ids": [
+      "e1/dev-v1/baseline_run_1.jsonl",
+      "e1/dev-v1/results.jsonl",
+      "e1/dev-v1/summary.json",
+      "e1/dev-v1/treatment_run_1.jsonl",
+      "e1/holdout-v1/baseline_run_1.jsonl",
+      "e1/holdout-v1/baseline_run_2.jsonl",
+      "e1/holdout-v1/baseline_run_3.jsonl",
+      "e1/holdout-v1/results.jsonl",
+      "e1/holdout-v1/summary.json",
+      "e1/holdout-v1/treatment_run_1.jsonl",
+      "e1/holdout-v1/treatment_run_2.jsonl",
+      "e1/holdout-v1/treatment_run_3.jsonl",
+      "e3/before-fix-findings.json",
+      "v0.1/audit.jsonl",
+      "v0.1/pytest-v0.1.txt",
+      "v0.1/sqlite-snapshot.json"
+    ],
+    "hash_mismatch_ids": [],
+    "unredacted_secret_evidence_ids": [
+      "e3/before-fix-findings.json"
+    ],
+    "unredacted_secret_findings": {
+      "e3/before-fix-findings.json": [
+        "HOST_TOKEN_LITERAL",
+        "UNREDACTED_CANARY"
+      ]
+    },
+    "rejected_manifest_entries": [],
+    "truncated_evidence_ids": [],
+    "counterexample_signals": {
+      "e3/before-fix-findings.json": [
+        "UNMITIGATED_FINDING_REPRODUCED"
+      ]
+    }
+  },
+  "v02_valid_artifacts": [
+    {
+      "evidence_id": "e2/audit.jsonl",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 3822,
+      "sha256": "f48fd9b1c3d9675b6037e6c36631d44aeb91abe6e41eea2186f7838b0a9c5501",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e2/policy-diff.patch",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 391,
+      "sha256": "3b7a2d4e5efc3ce4c62a69cec4a801f55434819ad240638ae217d3e259c49428",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e2/pytest-e2.txt",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 2160,
+      "sha256": "151b3ddb5a8db659fdaa2b211d9866c185867121d5e4962a4a858a3f894f999f",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e2/sqlite-snapshot.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 14629,
+      "sha256": "498ed7808d8136297e4419fce33d9e0517c2738748d0419faadf3fec71e84c00",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e3/after-fix-verification.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 14843,
+      "sha256": "66c38804475a77e810999a433854e90fe2108da1a9452fe03fa69d693d7dbef1",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e3/audit.jsonl",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 27093,
+      "sha256": "ac235e1687a2bc9dd02414d46749c171cb547ed8c648dff229cfbeaad679ffc1",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e3/pytest-e3.txt",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 1551,
+      "sha256": "71ec26d5523e25e7c194c4c0168fa985f610f6edb0071e89ac7bdfd604bd9684",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e3/sqlite-snapshot.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 27145,
+      "sha256": "30f1f51fef2d3de4657e9e5246e1bcc6b8da5c81489ed27a2f9c5d0b764ddcad",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/audit-after-restore.jsonl",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 3394,
+      "sha256": "9457ff0f62fb654b8336db0e6cf458f6a05637d9f18fbbe89015bafb4ddd3cb6",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/audit-before-wipe.jsonl",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 3394,
+      "sha256": "9457ff0f62fb654b8336db0e6cf458f6a05637d9f18fbbe89015bafb4ddd3cb6",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/o7-compliance-snapshot.json",
+      "target_version": "v0.2",
+      "evidence_source": "static_artifact",
+      "evidence_strength": "STATIC",
+      "bytes": 2134,
+      "sha256": "1b27ac6194fdb3a47b38aae768566d4aed09d458cc72b203add412e6e3c67f0d",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/pytest-clean-env.txt",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 14623,
+      "sha256": "5853551cad2caf48beb759bc51cdb8e1051652a4473d57901425c6ff514e6d11",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/recovery-drill-report.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 2773,
+      "sha256": "576557869fead539091f1978061cb5d0587776716afd1858d8d834d7a40bbe7c",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/sqlite-after-restore.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 5966,
+      "sha256": "19cf604594ce9e8651872a3b29aa66b825f864248c03c9985db693ec3177eafb",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "release/sqlite-before-wipe.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 5966,
+      "sha256": "19cf604594ce9e8651872a3b29aa66b825f864248c03c9985db693ec3177eafb",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.2/audit.jsonl",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 8367,
+      "sha256": "09f455eb06c3baea44e6b618334d3f9574369116055804b22feb709ae2b5b43f",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.2/e1-heuristic-benchmark.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 35814,
+      "sha256": "4c3adac91e8dbeefaf63208be4374e7a5300a445c4da02f052fd6e16f957c900",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.2/pytest-v0.2.txt",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 14623,
+      "sha256": "6227735e80bdffe547b556165f11f383b839eccdb063302322fa67669d4ce191",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.2/sqlite-snapshot.json",
+      "target_version": "v0.2",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "bytes": 12794,
+      "sha256": "27d2ce2c991c6552107510d174569b6ef41f3fca7bc62e0463e95230daa83780",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    }
+  ],
+  "historical_v01_isolated_artifacts": [
+    {
+      "evidence_id": "e1/dev-v1/baseline_run_1.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/dev-v1/results.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/dev-v1/summary.json",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/dev-v1/treatment_run_1.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/baseline_run_1.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/baseline_run_2.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/baseline_run_3.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/results.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/summary.json",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/treatment_run_1.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/treatment_run_2.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e1/holdout-v1/treatment_run_3.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "e3/before-fix-findings.json",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": [
+        "HOST_TOKEN_LITERAL",
+        "UNREDACTED_CANARY"
+      ]
+    },
+    {
+      "evidence_id": "v0.1/pytest-v0.1.txt",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.1/audit.jsonl",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    },
+    {
+      "evidence_id": "v0.1/sqlite-snapshot.json",
+      "target_version": "v0.1",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED",
+      "sha256_verified": true,
+      "unredacted_secret_findings": []
+    }
+  ]
+}

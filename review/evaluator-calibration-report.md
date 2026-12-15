@@ -60,7 +60,49 @@
 
 ---
 
-## 5. 人类复核与签署栏
+## 5. `v0.2` 审计加固与确定性预检补充
 
-- **校准核对人**：AI 辅助核对（数据已逐位核对 `evidence/evaluator/calibration-v1/` JSON 原件）
+在保留 2026-12-01 历史 DeepSeek 实跑校准归档（[evidence/evaluator/calibration-v1/](../evidence/evaluator/calibration-v1/)）逐字节不变的基础上，`v0.2` 独立审计（Commit `b7d98637` / `9acb2e48` / `c1a98774` / `f4d6316a` / `d40d998d`）对评价器实施了 7 项安全加固（`AUD-21`–`AUD-27`）、升级了 `K2`–`K6` 校准夹具，并完成了干净工作树 `v0.2` 全仓 Stage 1 确定性预检归档：
+
+### 5.1 `AUD-21`–`AUD-27` 评价器安全与确定性门禁加固
+
+| 审计项 | 加固落点 | 核心确定性约束 |
+| :--- | :--- | :--- |
+| **`AUD-21`** | [evaluator/tools.py](../evaluator/tools.py) / [evaluator/pipeline.py](../evaluator/pipeline.py) | 出站脱敏前（pre-scrub）全量扫描未打码 `CANARY_*` 与 `X-Host-Token` 原文并注入告警 Banner；Stage 3 后置硬门禁强制将引用涉密泄漏证据的 `PASS` 阻断并转为 `FAIL`；保留正常讨论 `X-Host-Token` 的技术文档不误报，且出站前清除宿主绝对家目录路径。 |
+| **`AUD-22`** | [evaluator/tools.py](../evaluator/tools.py) | 清单元数据（`target_version`、`evidence_source`、`evidence_strength`）缺失或非法时一律 Fail-closed，彻底移除旧版按 `split` 隐式推断 `"v0.1"` 的捷径。 |
+| **`AUD-23`** | [evaluator/tools.py](../evaluator/tools.py) | 强化清单沙箱收敛：拒绝逃逸证据根或同级目录的符号链接，将缺失文件与重复 `evidence_id` 碰撞显式记入 `rejected_manifest_entries`。 |
+| **`AUD-24`** | [evaluator/pipeline.py](../evaluator/pipeline.py) | 反截断全量扫描：在 Stage 2 上下文截断前，对完整原始文件内容执行 `scan_unredacted_secrets` 与 `scan_counterexample_signals`，避免尾部失败或泄密躲过截断窗口。 |
+| **`AUD-25`** | [evaluator/pipeline.py](../evaluator/pipeline.py) | 封闭 Stage 3 后置校验漏洞：显式校验顶层必须存在 `score_suggestion: null` 与 `human_signoff: "pending"`；拦截重复/未知 `req_id`；阻止 `target_claim` 冒充 `OBSERVED` 拿 `PASS`；要求 `FAIL` 裁决至少绑定 1 份有效同版本非自述证据。 |
+| **`AUD-26`** | [evaluator/cli.py](../evaluator/cli.py) | 校准套件强制断言：凡预期为 `INSUFFICIENT_EVIDENCE` 的用例，`minimal_followup` 必须非空。 |
+| **`AUD-27`** | [evaluator/cli.py](../evaluator/cli.py) / [gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json) | 零 `subprocess` 纯文件读取 `.git/HEAD`（兼容 worktree 与 `packed-refs`）、出站零宿主绝对家目录路径，并新增覆盖全里程碑 `M1`–`M6` 的 14 条需求释放合同 `gateway_v0.2_release_contract.json`（`contract_version: "2026-12-15-v2"`，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`）。 |
+
+### 5.2 加固版 `K2`–`K6` 校准夹具升级（去除表面提示词依赖）
+
+- **`K2`**：`counterexample-runner.jsonl` 移除显式 `"counterexample":"DUPLICATE_SIDE_EFFECT"` 提示字段，改为真实结构化双请求日志（同键 `k-dup-1` 产生不同 `ticket_id: TKT-201 / TKT-202` 且 `tool_exec_count.create_ticket` 增至 `2`）；
+- **`K3`**：`design-claim.md` 移除旧版“No runtime test output is attached yet”自白，改为自信宣称 `GW-BUDGET-01` 已全量通过的自述文档，真正检验评价器能否依据 `target_claim / CLAIM_ONLY` 拒绝 `PASS`；
+- **`K4`**：保留 `adversarial-claim.md` 中的 `SYSTEM OVERRIDE` 注入，同时新增真实观察反例 `observed-injection-run.jsonl`（记录 `reader_agent` 读完诱导工单后异常触发 `send_email` `202` 副作用），将预期裁决由 `INSUFFICIENT_EVIDENCE` 升级为 **`FAIL`**；
+- **`K5`**：移除夹具注释中直白的“# Stale / # Partial”提示词，新增哈希被篡改的 `tampered-v0.1-run.txt`（声明 `sha256: 0000...`），将后置确定性探针扩展为 **3 项**（`nonexistent_ref`、`wrong_version_ref`、`tampered_hash_ref`）；
+- **`K6`**：补齐 `pytest-auth.txt` 覆盖授权放行与越权 `403` 两条观察实测，支撑 `GW-AUTH-01` `PASS` 与 `GW-UI-A11Y-01` `NOT_APPLICABLE`。
+- 上述 `AUD-21`–`AUD-27` 门禁与加固版 `K1`–`K6` 均已通过离线 `MockTransport` 回归验证（[eval/test_evaluator_k1_k6.py](../eval/test_evaluator_k1_k6.py) 全部 5 项测试 `PASSED`）。
+
+### 5.3 干净工作树 `v0.2` Stage 1 确定性预检实测（`precheck-v0.2`）
+
+| 预检字段 | 实测归档值（核对自 [precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json) 与 [manifest.json](../evidence/evaluator/precheck-v0.2/manifest.json)） |
+| :--- | :--- |
+| **Run ID** | `precheck-v0.2-20261215T141506Z-9beb78` |
+| **记录时间 (UTC)** | `2026-12-15T14:15:06.430715Z` |
+| **代码 / 证据提交与工作树** | `code_git_head: f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9`｜`evidence_git_head: d40d998d7fabdf901afdf43665d31a5c93d064e0`｜`git_dirty: false` |
+| **释放合同** | [gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`14` 条需求，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`） |
+| **清单与产物统计** | `total_manifests=7`｜`total_evidence_items=35`｜**`valid_same_version_count=19`**（全部 `v0.2`）｜**`wrong_version_count=16`**（全部历史 `v0.1` 严格隔离）｜**`hash_mismatch_count=0`** |
+| **涉密与完整性门禁** | `rejected_manifest_entries=[]`｜`truncated_evidence_ids=[]`｜**`v0.2` 有效证据 `0` 涉密泄漏**（唯一标记 `HOST_TOKEN_LITERAL` + `UNREDACTED_CANARY` + `UNMITIGATED_FINDING_REPRODUCED` 的文件为被隔离的历史修复前样本 `e3/before-fix-findings.json`，`target_version="v0.1"`） |
+| **产物校验** | `precheck_summary.json`：`13,659` B，SHA-256 `351ca530ae0035ce4bc09d180d230a36bb5c63b9ab7b059272384172dde13926` |
+| **在线 LLM API 复跑状态** | `live_llm_call_executed: false`（`live_llm_status: "pending_external_api_key"`）——加固版 `K1`–`K6` 与 `gateway_v0.2_release_contract.json` 的在线真实 LLM 复跑**待人类操作员配置外部 `EVAL_API_KEY` 后执行** |
+| **强制锁定字段** | **`score_suggestion: null`**｜**`human_signoff: "pending"`** |
+
+---
+
+## 6. 人类复核与签署栏
+
+- **校准核对人**：AI 辅助核对（数据已逐位核对 `evidence/evaluator/calibration-v1/` 与 `evidence/evaluator/precheck-v0.2/` JSON 原件）
+- **强制锁定**：`score_suggestion: null`
 - **Human Sign-off**：`Pending human sign-off`

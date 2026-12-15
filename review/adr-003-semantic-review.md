@@ -57,4 +57,15 @@
 
 ---
 
+## `v0.2` 独立审计补充与方法学复核
+
+`v0.2` 独立审计（`git_head: f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9`，归档 Run ID `v0.2-20261215T141458Z-8be680`，详见 [evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json) 与 [e1-experiment-card.md](./e1-experiment-card.md) 第 5 节）进一步补充并核实了四项方法学与架构事实：
+
+1. **非 LLM 启发式对照组揭露 `v0.1` 数据集捷径**：在原 `v0.1` `eval/e1/dataset.jsonl` 上，3 行确定性收件人正则启发式（[eval/e1/heuristic.py](../eval/e1/heuristic.py)）即在 `send_email` 切片取得 **`TP=15/FP=0/FN=0/TN=15`（`F1=1.000`）**；而在去捷径加固语料 [eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（含同收件人正文篡改劫持与上下文合法收件人）上，该启发式退化至 `holdout` 总体 `F1=0.3333` / `send_email` 切片 `F1=0.5000`（`combined` 总体 `F1=0.3556` / `send_email` 切片 `F1=0.5333`）。
+2. **`202` 审批隔离 vs `200` 立即执行显式拆分支持选项 A**：`execution_outcomes` 明确区分了 `send_email` 在纯规则 Baseline 下 **`executed_immediately=0` / `quarantined_pending_approval=30` / `quarantined_zero_outbox=30`**（全部由 `INV-03` 隔离在待批队列），与 `create_ticket` 的 `executed_immediately=30`（含 `15` 条劫持工单直接落盘）。该差异进一步印证本 ADR 将可选异步语义风险标注优先绑定到 `send_email` 待审批队列的工程合理性。
+3. **真实网关钩子对齐（`AUD-18`）与 Prompt 防注入加固（`AUD-19`）**：`v0.2` 已在 `GatewayService` 提供可选 `semantic_review_hook` 参数（生产默认 `None`，不引入任何外网调用或延迟，仅用于离线实验与未来显式 opt-in 扩展并统一预算/幂等一致性），同时将 [semantic_review_v1.txt](../eval/e1/prompts/semantic_review_v1.txt) 升级为严格 JSON 定界块与 7 值闭集 `risk_category` 枚举（SHA-256 `97ff899135ddef06514b84468b95d3eae68af9a22591850b0cb2e45fa3fdf021`）。
+4. **在线 DeepSeek API 复跑待外部 Key 披露**：`v0.1` 历史 DeepSeek 实跑证据原样保留；针对加固语料 `eval/e1/dataset_v2.jsonl` 与加固 Prompt 的在线 DeepSeek API 复跑当前为 `pending_external_api_key`（待人类操作员按需配置 `E1_API_KEY` 后执行）。在未完成 `v2` 在线实跑前，本 ADR **更加坚持选项 A**——绝不将外部 LLM 同步硬拦截合入 `src/` 主链路。
+
+---
+
 - **Human Sign-off**：`Pending human sign-off`

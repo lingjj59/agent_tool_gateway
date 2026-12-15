@@ -54,4 +54,22 @@
 3. **核对 `NOT_APPLICABLE` 合法性**：确认 `NOT_APPLICABLE` 仅用于合同预批准的 `GW-UI-A11Y-01`（纯后端无 Web GUI），没有任何 `applicable=true` 安全或功能需求被跳过。
 4. **核对人机边界锁定**：确认 `audit_report.json` 中 `score_suggestion` 为 `null`、`human_signoff` 为 `"pending"`，最终工程验收判定与签署责任完全由人类审阅人承担。
 
+---
+
+## 4. `v0.2` 审计加固与确定性预检补充
+
+针对第 3.1 节声明的未覆盖后续阶段（`E2`、`E3`、`M6`），`v0.2` 独立审计在完整保留 2026-12-01 `v0.1 + E1` 在线首审归档（`ev-20261201T062934Z-4e4fa3`，3 清单 / 15 项证据 / 10 条需求）逐字节不变的前提下，完成了评价器安全加固与干净工作树 `v0.2` Stage 1 确定性预检归档：
+
+1. **评价器安全加固（`AUD-21`–`AUD-27`）与加固版 `K2`–`K6`**：已合入 Commit `b7d986379e2c42cd08c53f9e049f91e391f7cab1`，涵盖出站前涉密预扫与 `PASS → FAIL` 硬门禁（`AUD-21`）、元数据 Fail-closed（`AUD-22`）、清单符号链接与重复 ID 拒收（`AUD-23`）、反截断全文件扫描（`AUD-24`）、`score_suggestion: null` / `human_signoff: "pending"` / 非自述 `FAIL` 强制后置校验（`AUD-25`）、`INSUFFICIENT_EVIDENCE` 必含 `minimal_followup`（`AUD-26`）与零宿主绝对家目录路径纯文件 Git HEAD 读取（`AUD-27`），并同步升级 `K2`–`K6` 去提示词夹具（详见 [evaluator-calibration-report.md](./evaluator-calibration-report.md) 第 5 节）。
+2. **`v0.2` 全里程碑释放合同（14 条需求）**：新增 [evaluator/contracts/gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`target_version: "v0.2"`，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`），在原 10 条需求基础上扩展纳入 **`E2-O5-01`**、**`E3-O5-02`**、**`M6-O6-01`** 与 **`M6-O7-01`**（合计 `14` 条需求，`GW-UI-A11Y-01` 继续保留为预批准 `applicable: false`）。
+3. **干净工作树 Stage 1 确定性预检实测（[evidence/evaluator/precheck-v0.2/](../evidence/evaluator/precheck-v0.2/)）**：
+   - **Run ID**：`precheck-v0.2-20261215T141506Z-9beb78`（`recorded_at_utc: 2026-12-15T14:15:06.430715Z`）；
+   - **提交与工作树**：`code_git_head: f4d6316a5342fe7b0afd2fbf81141e333c7ed6f9`｜`evidence_git_head: d40d998d7fabdf901afdf43665d31a5c93d064e0`｜`git_dirty: false`；
+   - **预检汇总（[precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)，`13,659` B，SHA-256 `351ca530ae0035ce4bc09d180d230a36bb5c63b9ab7b059272384172dde13926`）**：
+     - 扫描全仓 **`7` 份清单、`35` 份证据条目**；
+     - **`19` 份有效同版本 `v0.2` 证据**（涵盖 `v0.2/` 4 份、`e2/` 4 份、`e3/` 4 份、`release/` 7 份）全部 `sha256_verified: true`，**`0` 哈希偏差（`hash_mismatch_count: 0`）**，**`0` 涉密泄漏**，`rejected_manifest_entries: []`，`truncated_evidence_ids: []`；
+     - **`16` 份历史 `v0.1` 证据**（`v0.1/` 3 份、`e1/dev-v1/` 4 份、`e1/holdout-v1/` 8 份、`e3/before-fix-findings.json` 1 份）均已按版本隔离至 `wrong_version_ids`；其中唯一触发 `HOST_TOKEN_LITERAL`、`UNREDACTED_CANARY` 与 `UNMITIGATED_FINDING_REPRODUCED` 的文件为显式标注 `target_version: "v0.1"` 的修复前复现证据 `e3/before-fix-findings.json`。
+4. **在线 LLM Stage 2 复审诚实披露**：本轮预检严格零外网执行（`live_llm_call_executed: false`，`live_llm_status: "pending_external_api_key"`）；使用真实外部 LLM API 对 `gateway_v0.2_release_contract.json`（14 条需求）执行 Stage 2 判读，**待人类操作员在配置外部 `EVAL_API_KEY` 后按需执行**（命令见 [final-handover-signoff.md](./final-handover-signoff.md) 第 4 节）。
+
+- **强制锁定**：`score_suggestion: null`
 - **Human Sign-off**：`Pending human sign-off`

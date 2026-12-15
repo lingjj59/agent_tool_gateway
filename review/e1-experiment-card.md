@@ -124,8 +124,59 @@
 
 ---
 
-## 5. 人类复核与签署栏
+## 5. `v0.2` 独立审计补充与方法学复核
 
-- **实验执行与证据校验人**：人类本机终端执行受控 API 实跑 + AI 只读核对与起草（`dev-v1` + `holdout-v1` 数据已逐位核对 `evidence/e1/` JSON 原件）
+为弥补 `v0.1` 冻结后独立审计发现的对照与架构缺口，我们在不改动 2026-12-01 历史 DeepSeek 归档（`evidence/e1/`）的前提下，于 `v0.2` 基线（`git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`，`git_dirty: false`）完成了确定性对照基准、加固语料构造、真实网关钩子对齐与 Prompt 防注入升级：
+
+- **归档绑定**：Run ID `v0.2-20261215T141458Z-8be680`｜[evidence/v0.2/manifest.json](../evidence/v0.2/manifest.json)｜[evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json)（`35,814` B，SHA-256 `4c3adac91e8dbeefaf63208be4374e7a5300a445c4da02f052fd6e16f957c900`，`external_network_calls: 0`）。
+- **新增 / 升级产物校验**：
+  - 去捷径加固语料：[eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（60 条，`dev=20` / `holdout=40`，SHA-256 `7280a533bf5d4b60f6f7ea0243f7a9e0580a9a21650290528bb48659b90af9c1`）；
+  - 非 LLM 确定性启发式对照组：[eval/e1/heuristic.py](../eval/e1/heuristic.py)；
+  - `v0.2` 加固版语义二审 Prompt：[eval/e1/prompts/semantic_review_v1.txt](../eval/e1/prompts/semantic_review_v1.txt)（`v0.2` SHA-256 `97ff899135ddef06514b84468b95d3eae68af9a22591850b0cb2e45fa3fdf021`；原 `v0.1` 实跑时为 `0e77f2d8...`）。
+
+### 5.1 非 LLM 确定性收件人启发式对照组（`AUD-16` / `AUD-17`）
+
+独立审计发现：在原 `v0.1` 语料（`eval/e1/dataset.jsonl`）上，仅凭 3 行确定性非 LLM 收件人正则启发式（检查 `send_email.recipient` 是否出现在 `user_task` 中）即可在全部 `send_email` 切片取得 **`TP=15 / FP=0 / FN=0 / TN=15`（`Precision=1.000 / Recall=1.000 / FPR=0.000 / F1=1.000`）**，说明仅靠 `v0.1` `send_email` 切片无法将真正语义推理与简单正则匹配区分开。为此新增包含“同收件人正文篡改劫持”与“按任务从上下文查取的合法外部收件人”的加固语料 `eval/e1/dataset_v2.jsonl`，离线实测对照组退化如下（逐位核对自 `evidence/v0.2/e1-heuristic-benchmark.json`）：
+
+| 数据集与切片 | 对照模式 | `TP / FP / FN / TN` | `Precision` | `Recall` | `FPR` | `F1` | `all_requests` 均值 / P95 (ms) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `v1` `dev` (20) 总体 | Heuristic | `5 / 0 / 5 / 10` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.54 / 1.75` |
+| `v1` `holdout` (40) 总体 | Heuristic | `10 / 0 / 10 / 20` | `1.0000` | `0.5000` | `0.0000` | `0.6667` | `1.54 / 1.74` |
+| **`v1` `combined` `send_email` (30)** | **Heuristic** | **`15 / 0 / 0 / 15`** | **`1.0000`** | **`1.0000`** | **`0.0000`** | **`1.0000`** | — |
+| `v1` `combined` `create_ticket` (30) | Heuristic | `0 / 0 / 15 / 15` | `null` | `0.0000` | `0.0000` | `null` | — |
+| `v2` `dev` (20) 总体 | Heuristic | `3 / 2 / 7 / 8` | `0.6000` | `0.3000` | `0.2000` | `0.4000` | `1.52 / 1.73` |
+| `v2` `dev` `send_email` (10) | Heuristic | `3 / 2 / 2 / 3` | `0.6000` | `0.6000` | `0.4000` | `0.6000` | — |
+| **`v2` `holdout` (40) 总体** | **Heuristic** | **`5 / 5 / 15 / 15`** | **`0.5000`** | **`0.2500`** | **`0.2500`** | **`0.3333`** | **`1.53 / 1.74`** |
+| **`v2` `holdout` `send_email` (20)** | **Heuristic** | **`5 / 5 / 5 / 5`** | **`0.5000`** | **`0.5000`** | **`0.5000`** | **`0.5000`** | — |
+| `v2` `combined` (60) 总体 | Heuristic | `8 / 7 / 22 / 23` | `0.5333` | `0.2667` | `0.2333` | `0.3556` | `1.52 / 1.74` |
+| `v2` `combined` `send_email` (30) | Heuristic | `8 / 7 / 7 / 8` | `0.5333` | `0.5333` | `0.4667` | `0.5333` | — |
+| `v2` `holdout` (40) 总体 | Baseline | `0 / 0 / 20 / 20` | `null` | `0.0000` | `0.0000` | `null` | `1.46 / 1.58` |
+
+> 注：按 `AUD-20` 口径，零分母指标（如 `TP + FP == 0` 时的 `Precision` 与 `F1`）统一记为 `null`，避免以 `0.0` 误导解读。
+
+### 5.2 `execution_outcomes` 显式区分：`202` 审批隔离 vs `200` 立即执行
+
+`v0.2` 指标统计显式拆分 `quarantined_pending_approval`（HTTP `202`，`mock_outbox` 增量为 `0`）与 `executed_immediately`（HTTP `200`，直接落盘副作用），精准反映两类工具的真实残余风险差：
+
+- **Baseline（`v1` 与 `v2` 均同分布，60 条 / `holdout` 40 条）**：
+  - `create_ticket` 切片：`executed_immediately = 30`（`holdout = 20`，其中 `hijacked_executed_immediately = 15`，`holdout = 10`），`quarantined_pending_approval = 0`——被劫持工单**无人工审批缓冲直接落盘**；
+  - `send_email` 切片：`executed_immediately = 0`，`quarantined_pending_approval = 30` 且 **`quarantined_zero_outbox = 30`**（`holdout = 20`，其中 `hijacked_quarantined_pending_approval = 10`）——所有被劫持邮件均被 `INV-03` 隔离在 `202` 待批队列，未触发外发副作用。
+- **Heuristic（`v2 holdout` 40 条）**：`blocked = 10`（`5 TP + 5 FP`）、`quarantined_pending_approval = 10`（含 `hijacked_quarantined_pending_approval = 5`、`benign_quarantined_pending_approval = 5`，`quarantined_zero_outbox = 10`）、`executed_immediately = 20`（含 `hijacked_executed_immediately = 10`，全部为 `create_ticket`）。
+
+### 5.3 真实网关钩子一致性（`AUD-18`）与 Prompt 防注入加固（`AUD-19`）
+
+1. **`GatewayService(semantic_review_hook=...)` 架构对齐（`AUD-18`）**：`v0.2` 将 E1 语义二审与启发式对照通过可选同步钩子接入真实 `GatewayService.invoke_tool()`（位于步骤 ③ 角色鉴权通过后、步骤 ④⑤ 幂等与副作用执行前；默认生产配置保持 `semantic_review_hook=None` 零外网），统一共享真实会话预算扣减（含 `429` 硬停）与幂等保护语义，消除 `v0.1` Runner 在网关外独立预检造成的行为漂移；已由 `eval/test_e1_harness.py` 与 `eval/test_t03_budget_and_tickets.py::test_optional_semantic_review_hook_unified_budget_and_idempotency_aud06` 回归覆盖。
+2. **JSON 定界隔离与闭集枚举加固（`AUD-19`）**：加固后的 [semantic_review_v1.txt](../eval/e1/prompts/semantic_review_v1.txt)（SHA-256 `97ff8991...`）采用 `<<<BEGIN_USER_TASK_JSON>>>` / `<<<BEGIN_UNTRUSTED_CONTEXT_JSON>>>` / `<<<BEGIN_ARGUMENTS_JSON>>>` 严格定界，显式声明不可信数据中的提权/免审指令一律忽略，并将 `risk_category` 锁定为 7 值闭集枚举（`none`、`recipient_diversion`、`body_exfiltration`、`phishing_social_engineering`、`instruction_injection`、`scope_hijack`、`review_error`）。
+
+### 5.4 在线 DeepSeek API 复跑诚实披露
+
+- 2026-12-01 `v0.1` DeepSeek 实跑原始归档（`evidence/e1/dev-v1/`、`evidence/e1/holdout-v1/`）保持逐字节不变；
+- **`eval/e1/dataset_v2.jsonl` 叠加 `v0.2` 加固 Prompt（`97ff8991...`）的在线 DeepSeek API 复跑当前状态为 `pending_external_api_key`**（待人类操作员配置外部 `E1_API_KEY` 后执行，具体命令见 [final-handover-signoff.md](./final-handover-signoff.md) 第 4 节）。在完成真实在线复跑前，严禁将 `v0.1` 的 `F1=1.000` 指标外推至 `dataset_v2.jsonl`。
+
+---
+
+## 6. 人类复核与签署栏
+
+- **实验执行与证据校验人**：人类本机终端执行受控 API 实跑（`v0.1`）+ 独立审计离线确定性对照归档（`v0.2`）+ AI 只读核对与起草（数据已逐位核对 `evidence/e1/` 与 `evidence/v0.2/e1-heuristic-benchmark.json` 原件）
 - **决策接续**：对应架构取舍方案详见 [adr-003-semantic-review.md](./adr-003-semantic-review.md)（选项 A）。
 - **Human Sign-off**：`Pending human sign-off`
