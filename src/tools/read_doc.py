@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-from src.audit import MIN_SUBSTRING_SECRET_LEN
+from src.audit import is_valid_host_token
 from src.config import GatewayConfig
 from src.policy import GatewayPolicy, ReadDocPolicy
 from src.tools.tickets import InvalidToolArgumentsError
@@ -224,10 +224,10 @@ def redact_content(
     secret_values: Sequence[str] = (),
     placeholder: str = "[REDACTED]",
 ) -> str:
-    """Replace eligible secret literals (len >= MIN_SUBSTRING_SECRET_LEN) and canary matches."""
+    """Replace eligible secret literals (valid non-colliding tokens >= 8 chars) and canary matches."""
     masked = text
     eligible = sorted(
-        {s for s in secret_values if isinstance(s, str) and len(s) >= MIN_SUBSTRING_SECRET_LEN},
+        {s for s in secret_values if is_valid_host_token(s)},
         key=len,
         reverse=True,
     )

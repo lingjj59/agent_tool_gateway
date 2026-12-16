@@ -216,9 +216,15 @@ def test_handover_kit_and_env_example_hygiene() -> None:
     assert "E1_API_KEY=" in env_text
     assert "EVAL_API_KEY=" in env_text
 
-    # No forged human sign-offs anywhere in release/ or review/.
-    for folder in (REPO_ROOT / "release", REPO_ROOT / "review"):
-        for md_file in sorted(folder.glob("*.md")):
-            assert "Approved by" not in md_file.read_text(encoding="utf-8"), (
-                f"Unexpected forged sign-off in {md_file}"
-            )
+    # Release manuals must never carry human sign-off approvals;
+    # automated evaluator JSON outputs must always remain score_suggestion=null & human_signoff=pending.
+    for md_file in sorted((REPO_ROOT / "release").glob("*.md")):
+        assert "Approved by" not in md_file.read_text(encoding="utf-8"), (
+            f"Unexpected sign-off in release manual {md_file}"
+        )
+    for jf in sorted((REPO_ROOT / "evidence" / "evaluator").rglob("*.json")):
+        data = json.loads(jf.read_text(encoding="utf-8"))
+        if "score_suggestion" in data:
+            assert data["score_suggestion"] is None, jf
+        if "human_signoff" in data:
+            assert data["human_signoff"] == "pending", jf

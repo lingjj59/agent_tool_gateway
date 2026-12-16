@@ -847,3 +847,119 @@ def test_short_host_token_fails_closed_and_caller_header_cannot_corrupt_audit_ar
     val_422_records = [r for r in records if r.get("http_status") == 422]
     assert len(val_422_records) == 1
     assert val_422_records[0]["reason"] == "VALIDATION_ERROR"
+
+
+def test_7_vs_8_char_and_reserved_protocol_host_token_boundaries_arch05(
+    tmp_path: Path,
+) -> None:
+    """Verify exact 7/8-char configured host_token boundary and that configured tokens colliding
+    with reserved protocol keys/values fail closed (403) without corrupting HTTP/audit fields."""
+    # 1. Exact 7-char configured token fails closed even when caller supplies exact match.
+    cfg7 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt7",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="1234567",
+    )
+    c7 = TestClient(create_app(config=cfg7, seed_default_tickets=True))
+    apr7 = c7.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-tok7",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "s7", "body": "b7"},
+            "idempotency_key": "k-tok7",
+        },
+    ).json()["approval_id"]
+    r7 = c7.post(
+        f"/v1/approvals/{apr7}/decision",
+        headers={"X-Host-Token": "1234567"},
+        json={"decision": "approve"},
+    )
+    assert r7.status_code == 403
+    assert r7.json()["error_code"] == "INVALID_HOST_TOKEN"
+
+    # 2. Exact 8-char valid non-colliding token succeeds (200 EXECUTED) and is redacted.
+    cfg8 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt8",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="87654321",
+    )
+    c8 = TestClient(create_app(config=cfg8, seed_default_tickets=True))
+    apr8 = c8.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-tok8",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {
+                "recipient": "ops@example.com",
+                "subject": "sub 87654321",
+                "body": "body 87654321",
+            },
+            "idempotency_key": "k-tok8",
+        },
+    ).json()["approval_id"]
+    r8 = c8.post(
+        f"/v1/approvals/{apr8}/decision",
+        headers={"X-Host-Token": "87654321"},
+        json={"decision": "approve", "comment": "approved 87654321"},
+    )
+    assert r8.status_code == 200
+    assert r8.json()["status"] == "EXECUTED"
+    assert "87654321" not in r8.text
+    assert "87654321" not in c8.get(f"/v1/approvals/{apr8}").text
+    assert "87654321" not in cfg8.audit_log_path.read_text(encoding="utf-8")
+
+    # 3. Configured token colliding with reserved error/key strings fails closed AND never mutates
+    #    403/422 error_code, reason, decision, approval_id, or detail in HTTP or audit logs.
+    for idx, colliding in enumerate(
+        ("INVALID_HOST_TOKEN", "VALIDATION_ERROR", "approval_id", "HOST_TOKEN")
+    ):
+        cfg_c = GatewayConfig(
+            project_root=REPO_ROOT,
+            runtime_dir=tmp_path / f"rt_col_{idx}",
+            sandbox_dir=REPO_ROOT / "sandbox",
+            host_token=colliding,
+        )
+        cc = TestClient(create_app(config=cfg_c, seed_default_tickets=True))
+        apr_c = cc.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": f"sess-col-{idx}",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {"recipient": "ops@example.com", "subject": "sc", "body": "bc"},
+                "idempotency_key": f"k-col-{idx}",
+            },
+        ).json()["approval_id"]
+
+        r_dec = cc.post(
+            f"/v1/approvals/{apr_c}/decision",
+            headers={"X-Host-Token": colliding},
+            json={"decision": "approve"},
+        )
+        assert r_dec.status_code == 403
+        body = r_dec.json()
+        assert body["error_code"] == "INVALID_HOST_TOKEN", (colliding, body)
+        assert body["reason"] == "INVALID_HOST_TOKEN", (colliding, body)
+        assert body["decision"] == "DENY", (colliding, body)
+        assert body["approval_id"] == apr_c, (colliding, body)
+        assert body["detail"] == "missing or invalid X-Host-Token", (colliding, body)
+
+        r_422 = cc.post(
+            "/v1/tools/invoke",
+            json={"session_id": f"sess-col-{idx}", "role": "ops_agent"},
+        )
+        assert r_422.status_code == 422
+        assert r_422.json()["error_code"] == "VALIDATION_ERROR"
+
+        recs = _read_jsonl_lines(cfg_c.audit_log_path)
+        rec_403 = [r for r in recs if r["http_status"] == 403][0]
+        assert rec_403["decision"] == "DENY"
+        assert rec_403["reason"] == "INVALID_HOST_TOKEN"
+        assert rec_403["details"]["approval_id"] == apr_c
+        rec_422 = [r for r in recs if r["http_status"] == 422][0]
+        assert rec_422["reason"] == "VALIDATION_ERROR"

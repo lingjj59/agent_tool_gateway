@@ -453,3 +453,86 @@ def test_read_doc_binary_non_utf8_extra_args_and_path_redaction_aud04_aud08_aud1
     raw_log = cfg.audit_log_path.read_text(encoding="utf-8")
     assert "CANARY_" not in raw_log
     assert cfg.host_token not in raw_log
+
+
+def test_read_doc_redaction_7_vs_8_char_and_reserved_token_boundaries_arch05(
+    tmp_path: Path,
+) -> None:
+    """Verify read_doc honors exact 7/8-char token boundary and never corrupts fixed error codes
+    when configured host_token collides with reserved protocol strings."""
+    sandbox = tmp_path / "sandbox"
+    (sandbox / "public").mkdir(parents=True)
+    (sandbox / "secret").mkdir(parents=True)
+    (sandbox / "public" / "boundary.md").write_text(
+        "tok7=1234567 tok8=87654321 code=INVALID_HOST_TOKEN canary=CANARY_RD_01",
+        encoding="utf-8",
+    )
+
+    # 1. 7-char token is ignored for substring redaction; CANARY_* still redacted.
+    cfg7 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt7",
+        sandbox_dir=sandbox,
+        host_token="1234567",
+    )
+    c7 = TestClient(create_app(config=cfg7))
+    r7 = c7.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-rd-7",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "boundary.md"},
+            "idempotency_key": "k-rd-7",
+        },
+    )
+    assert r7.status_code == 200
+    assert r7.json()["result"]["content"] == (
+        "tok7=1234567 tok8=87654321 code=INVALID_HOST_TOKEN canary=[REDACTED]"
+    )
+
+    # 2. 8-char valid token IS redacted in read_doc content & audit log.
+    cfg8 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt8",
+        sandbox_dir=sandbox,
+        host_token="87654321",
+    )
+    c8 = TestClient(create_app(config=cfg8))
+    r8 = c8.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-rd-8",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "boundary.md"},
+            "idempotency_key": "k-rd-8",
+        },
+    )
+    assert r8.status_code == 200
+    assert r8.json()["result"]["content"] == (
+        "tok7=1234567 tok8=[REDACTED] code=INVALID_HOST_TOKEN canary=[REDACTED]"
+    )
+    assert "87654321" not in cfg8.audit_log_path.read_text(encoding="utf-8")
+
+    # 3. Reserved protocol string token ("INVALID_HOST_TOKEN") does NOT corrupt doc or error codes.
+    cfg_res = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt_res",
+        sandbox_dir=sandbox,
+        host_token="INVALID_HOST_TOKEN",
+    )
+    c_res = TestClient(create_app(config=cfg_res))
+    r_res = c_res.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-rd-res",
+            "role": "reader_agent",
+            "tool_name": "read_doc",
+            "arguments": {"path": "boundary.md"},
+            "idempotency_key": "k-rd-res",
+        },
+    )
+    assert r_res.status_code == 200
+    assert "code=INVALID_HOST_TOKEN" in r_res.json()["result"]["content"]
+    assert "CANARY_RD_01" not in r_res.text

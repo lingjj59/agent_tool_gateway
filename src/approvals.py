@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
-from src.audit import DEFAULT_CANARY_PATTERN, MIN_SUBSTRING_SECRET_LEN, AuditLogger
+from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger, is_valid_host_token
 from src.config import GatewayConfig
 from src.db import get_connection, transaction
 from src.policy import GatewayPolicy, PolicyValidationError, load_policy
@@ -96,7 +96,7 @@ class ApprovalService:
         expected_token = self.config.host_token.strip()
         token_valid = (
             host_token is not None
-            and len(expected_token) >= MIN_SUBSTRING_SECRET_LEN
+            and is_valid_host_token(expected_token)
             and hmac.compare_digest(host_token, expected_token)
         )
         if token_valid:

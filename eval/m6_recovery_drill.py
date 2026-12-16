@@ -338,13 +338,25 @@ def _build_o7_compliance_snapshot(run_id: str, target_version: str) -> dict[str,
         if findings:
             handover_secret_hits[rel] = findings
 
+    # Release operational manuals must never carry human sign-off approvals;
+    # review/ sign-off cards may carry either pending status or an explicit dated human approval
+    # while automated evaluator outputs remain hard-locked to score_suggestion=null & pending.
     forged_signoff_files: list[str] = []
-    for folder in ("release", "review"):
-        folder_path = REPO_ROOT / folder
-        if folder_path.is_dir():
-            for md_file in sorted(folder_path.glob("*.md")):
-                if "Approved by" in md_file.read_text(encoding="utf-8"):
-                    forged_signoff_files.append(md_file.relative_to(REPO_ROOT).as_posix())
+    release_path = REPO_ROOT / "release"
+    if release_path.is_dir():
+        for md_file in sorted(release_path.glob("*.md")):
+            if "Approved by" in md_file.read_text(encoding="utf-8"):
+                forged_signoff_files.append(md_file.relative_to(REPO_ROOT).as_posix())
+
+    evaluator_lock_violations: list[str] = []
+    eval_ev_root = REPO_ROOT / "evidence" / "evaluator"
+    if eval_ev_root.is_dir():
+        for jf in sorted(eval_ev_root.rglob("*.json")):
+            data = json.loads(jf.read_text(encoding="utf-8"))
+            if "score_suggestion" in data and data["score_suggestion"] is not None:
+                evaluator_lock_violations.append(f"{jf.relative_to(REPO_ROOT)}:score_suggestion")
+            if "human_signoff" in data and data["human_signoff"] != "pending":
+                evaluator_lock_violations.append(f"{jf.relative_to(REPO_ROOT)}:human_signoff")
 
     if users_path_hits:
         raise RuntimeError(f"/Users/ path hits found in static docs: {users_path_hits}")
@@ -352,7 +364,11 @@ def _build_o7_compliance_snapshot(run_id: str, target_version: str) -> dict[str,
         raise RuntimeError(f"Secret findings in handover kit: {handover_secret_hits}")
     if forged_signoff_files:
         raise RuntimeError(
-            f"Unexpected 'Approved by' sign-off found outside brief/: {forged_signoff_files}"
+            f"Unexpected 'Approved by' sign-off found in release/: {forged_signoff_files}"
+        )
+    if evaluator_lock_violations:
+        raise RuntimeError(
+            f"Evaluator machine output lock violation: {evaluator_lock_violations}"
         )
 
     return {
@@ -369,8 +385,9 @@ def _build_o7_compliance_snapshot(run_id: str, target_version: str) -> dict[str,
         "privacy_and_signoff_hygiene": {
             "users_path_hits": users_path_hits,
             "handover_kit_secret_findings": handover_secret_hits,
-            "forged_signoff_files_in_release_or_review": forged_signoff_files,
-            "human_signoff_policy": "pending_until_human_review",
+            "forged_signoff_files_in_release": forged_signoff_files,
+            "evaluator_machine_lock_violations": evaluator_lock_violations,
+            "evaluator_machine_signoff_policy": "always_pending_and_null_score",
             "zero_real_data_synthetic_only": True,
         },
     }

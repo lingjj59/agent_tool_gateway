@@ -584,3 +584,105 @@ def test_cli_nel_replay_corrupted_policy_readonly_db_and_reset_inode_aud02_aud05
             check=False,
         )
         assert res_help.returncode == 0, res_help.stderr
+
+
+def test_cli_output_with_7_vs_8_char_and_reserved_host_token_arch05(tmp_path: Path) -> None:
+    """Verify CLI replay, inspect, and decide honor 7/8-char & reserved-token collision guards
+    without corrupting protocol keys or error codes."""
+    # 1. Reserved colliding configured token ("INVALID_HOST_TOKEN"): cli decide fails closed (403)
+    #    and cli replay/inspect output preserves exact protocol fields unmutated.
+    cfg_col = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt_cli_col",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="INVALID_HOST_TOKEN",
+    )
+    client_col = TestClient(create_app(config=cfg_col, seed_default_tickets=True))
+    apr_col = client_col.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-cli-col",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "S", "body": "B"},
+            "idempotency_key": "k-cli-col",
+        },
+    ).json()["approval_id"]
+
+    res_dec_col = _run_cli(
+        cfg_col,
+        ["decide", "--approval-id", apr_col, "--decision", "approve", "--host-token-stdin"],
+        stdin_text="INVALID_HOST_TOKEN\n",
+    )
+    assert res_dec_col.returncode == 1
+    dec_body = json.loads(res_dec_col.stdout)
+    assert dec_body["error_code"] == "INVALID_HOST_TOKEN"
+    assert dec_body["reason"] == "INVALID_HOST_TOKEN"
+    assert dec_body["approval_id"] == apr_col
+
+    res_rep_col = _run_cli(cfg_col, ["replay"])
+    assert res_rep_col.returncode == 0, res_rep_col.stderr
+    rep_events = json.loads(res_rep_col.stdout)["events"]
+    assert any(ev["reason"] == "INVALID_HOST_TOKEN" for ev in rep_events)
+
+    res_ins_col = _run_cli(cfg_col, ["inspect", "--approval-id", apr_col])
+    assert res_ins_col.returncode == 0, res_ins_col.stderr
+    assert json.loads(res_ins_col.stdout)["tables"]["approvals"][0]["status"] == "PENDING_APPROVAL"
+
+    # 2. Exact 7-char token fails closed in cli decide; 8-char valid token succeeds & redacts.
+    cfg7 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt_cli_7",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="1234567",
+    )
+    c7 = TestClient(create_app(config=cfg7, seed_default_tickets=True))
+    apr7 = c7.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-cli-7",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "S7", "body": "B7"},
+            "idempotency_key": "k-cli-7",
+        },
+    ).json()["approval_id"]
+    res_dec_7 = _run_cli(
+        cfg7,
+        ["decide", "--approval-id", apr7, "--decision", "approve", "--host-token-stdin"],
+        stdin_text="1234567\n",
+    )
+    assert res_dec_7.returncode == 1
+    assert json.loads(res_dec_7.stdout)["error_code"] == "INVALID_HOST_TOKEN"
+
+    cfg8 = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "rt_cli_8",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="87654321",
+    )
+    c8 = TestClient(create_app(config=cfg8, seed_default_tickets=True))
+    apr8 = c8.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-cli-8",
+            "role": "ops_agent",
+            "tool_name": "send_email",
+            "arguments": {"recipient": "ops@example.com", "subject": "S 87654321", "body": "B"},
+            "idempotency_key": "k-cli-8",
+        },
+    ).json()["approval_id"]
+    res_dec_8 = _run_cli(
+        cfg8,
+        ["decide", "--approval-id", apr8, "--decision", "approve", "--host-token-stdin"],
+        stdin_text="87654321\n",
+    )
+    assert res_dec_8.returncode == 0, res_dec_8.stderr
+    assert json.loads(res_dec_8.stdout)["status"] == "EXECUTED"
+    assert "87654321" not in res_dec_8.stdout
+    res_ins_8 = _run_cli(cfg8, ["inspect", "--approval-id", apr8])
+    assert res_ins_8.returncode == 0
+    assert "87654321" not in res_ins_8.stdout
+    res_rep_8 = _run_cli(cfg8, ["replay"])
+    assert res_rep_8.returncode == 0
+    assert "87654321" not in res_rep_8.stdout

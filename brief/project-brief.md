@@ -117,6 +117,6 @@
 ## 9. Intent Acceptance Gate（Commit 1 开题准入落款）
 
 - **门禁自检结果**：前置硬门 5/5 通过；教学适配软门全部就位；3 条核心不变量（`INV-01`—`INV-03`）已锁定；唯一曾阻塞设计阶段的 `OQ-02` 已正式裁决关闭，当前 **无阻塞级 Open Question**。
-- **准入判定**：**READY FOR COMMIT 2（进入 `design/specification.md`、`design/acceptance-matrix.md`、`design/architecture.md` 编写，等待人类审核签署 Commit 1）**。
+- **准入判定**：**READY FOR COMMIT 2（进入 `design/specification.md`、`design/acceptance-matrix.md`、`design/architecture.md` 编写，Commit 1 已由人类审核签署，见下栏落款）**。
 - **Human Sign-off**：`Approved by lingjj59 (2026-11-25)`
 - **版本与日期**：`brief/project-brief.md` v1.0 ｜ `2026-11-25`

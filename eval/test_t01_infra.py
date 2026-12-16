@@ -603,3 +603,66 @@ def test_short_secret_never_corrupts_protocol_keys_or_text_arch05(tmp_path: Path
     assert "meta_[REDACTED]" in ev["details"]
     assert long_secret not in log_path.read_text(encoding="utf-8")
     assert "CANARY_TEST_01" not in log_path.read_text(encoding="utf-8")
+
+
+def test_token_7_vs_8_char_reserved_collision_and_nested_keys_arch05(tmp_path: Path) -> None:
+    """Verify exact 7/8-char length boundary, reserved key/value collision rejection,
+    and nested protected vs dynamic dict key handling."""
+    from src.audit import is_valid_host_token
+
+    # Exact 7-char vs 8-char boundary.
+    assert is_valid_host_token("1234567") is False
+    assert is_valid_host_token("12345678") is True
+    assert is_valid_host_token("  1234567  ") is False
+    assert is_valid_host_token("  12345678  ") is True
+
+    # Reserved protocol keys, fixed error/status values, and substrings thereof are rejected.
+    for colliding in (
+        "INVALID_HOST_TOKEN",
+        "VALIDATION_ERROR",
+        "POLICY_REVOKED_BEFORE_EXECUTION",
+        "APPROVAL_ALREADY_TERMINAL",
+        "PENDING_APPROVAL",
+        "HOST_TOKEN",
+        "X-Host-Token",
+        "approval_id",
+        "session_id",
+        "policy validation",
+        "ops_agent",
+    ):
+        assert is_valid_host_token(colliding) is False, colliding
+
+    tok7 = "1234567"
+    tok8 = "87654321"
+    log_path = tmp_path / "audit_boundary.jsonl"
+    logger = AuditLogger(
+        log_path,
+        secret_values=(tok7, tok8, "INVALID_HOST_TOKEN", "VALIDATION_ERROR", "approval_id"),
+    )
+    ev = logger.log_event(
+        request_id="req-b-1",
+        session_id="sess-b-1",
+        role="ops_agent",
+        tool_name="send_email",
+        policy_version="v1",
+        http_status=403,
+        decision="DENY",
+        reason="INVALID_HOST_TOKEN",
+        details={
+            "nested": {
+                "approval_id": "apr-1234567",
+                "error_code": "INVALID_HOST_TOKEN",
+                "reason": "VALIDATION_ERROR",
+                f"dyn_{tok8}": f"val7={tok7} val8={tok8}",
+            }
+        },
+    )
+    assert ev["decision"] == "DENY"
+    assert ev["reason"] == "INVALID_HOST_TOKEN"
+    nested = ev["details"]["nested"]
+    assert nested["approval_id"] == "apr-1234567"
+    assert nested["error_code"] == "INVALID_HOST_TOKEN"
+    assert nested["reason"] == "VALIDATION_ERROR"
+    assert "dyn_[REDACTED]" in nested
+    assert nested["dyn_[REDACTED]"] == "val7=1234567 val8=[REDACTED]"
+    assert tok8 not in log_path.read_text(encoding="utf-8")

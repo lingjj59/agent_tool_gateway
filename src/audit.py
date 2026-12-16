@@ -63,6 +63,7 @@ PROTECTED_PROTOCOL_KEYS = frozenset(
         "http_status",
         "decision",
         "reason",
+        "error",
         "error_code",
         "detail",
         "details",
@@ -98,6 +99,65 @@ PROTECTED_PROTOCOL_KEYS = frozenset(
         "redacted",
     }
 )
+RESERVED_PROTOCOL_VALUES = frozenset(
+    {
+        "INVALID_HOST_TOKEN",
+        "VALIDATION_ERROR",
+        "INVALID_POLICY",
+        "BUDGET_EXCEEDED",
+        "SESSION_ROLE_MISMATCH",
+        "UNAUTHORIZED_ROLE",
+        "UNAUTHORIZED_TOOL",
+        "PATH_ACCESS_DENIED",
+        "DOC_NOT_FOUND",
+        "DOC_READ_ERROR",
+        "INVALID_ARGUMENTS",
+        "IDEMPOTENCY_CONFLICT",
+        "IDEMPOTENCY_HIT",
+        "APPROVAL_NOT_FOUND",
+        "APPROVAL_ALREADY_TERMINAL",
+        "SESSION_NOT_FOUND",
+        "HOST_REJECTED",
+        "POLICY_REVOKED_BEFORE_EXECUTION",
+        "APPROVED_AND_EXECUTED",
+        "APPROVAL_REQUIRED",
+        "SEMANTIC_REVIEW_BLOCKED",
+        "ALLOW",
+        "DENY",
+        "REJECT",
+        "EXECUTED",
+        "REJECTED",
+        "PENDING_APPROVAL",
+        "IDEMPOTENT_REPLAY",
+        "reader_agent",
+        "ops_agent",
+        "budget_test_agent",
+        "read_doc",
+        "query_tickets",
+        "create_ticket",
+        "send_email",
+        "[REDACTED]",
+        "missing or invalid X-Host-Token",
+        "policy validation failed",
+    }
+)
+PROTECTED_PROTOCOL_VALUE_KEYS = frozenset(
+    {"error", "error_code", "reason", "decision", "status", "command"}
+)
+_RESERVED_LOWER: tuple[str, ...] = tuple(
+    sorted({s.lower() for s in (*PROTECTED_PROTOCOL_KEYS, *RESERVED_PROTOCOL_VALUES)})
+)
+
+
+def is_valid_host_token(token: str | None) -> bool:
+    """Return True iff `token` meets minimum length and does not collide with reserved protocol strings."""
+    if not isinstance(token, str):
+        return False
+    stripped = token.strip()
+    if len(stripped) < MIN_SUBSTRING_SECRET_LEN:
+        return False
+    low = stripped.lower()
+    return not any(low in reserved for reserved in _RESERVED_LOWER)
 
 
 def _is_sensitive_key(key_name: str) -> bool:
@@ -106,11 +166,7 @@ def _is_sensitive_key(key_name: str) -> bool:
 
 
 def _eligible_substring_secrets(secret_values: Sequence[str]) -> tuple[str, ...]:
-    unique = {
-        s
-        for s in secret_values
-        if isinstance(s, str) and len(s) >= MIN_SUBSTRING_SECRET_LEN
-    }
+    unique = {s for s in secret_values if is_valid_host_token(s)}
     return tuple(sorted(unique, key=len, reverse=True))
 
 
@@ -170,6 +226,8 @@ def sanitize_value(
             for item in value
         ]
     if isinstance(value, str):
+        if key_name in PROTECTED_PROTOCOL_VALUE_KEYS and value in RESERVED_PROTOCOL_VALUES:
+            return value
         return _redact_string(value, compiled_patterns, eligible_secrets, placeholder)
     return value
 
