@@ -1,7 +1,7 @@
 {
-  "run_id": "m6-20261215T143902Z-03480b",
+  "run_id": "m6-20261216T061113Z-829ffa",
   "target_version": "v0.2",
-  "recorded_at_utc": "2026-12-15T14:39:11.921540+00:00",
+  "recorded_at_utc": "2026-12-16T06:11:23.517318+00:00",
   "frozen_static_files": [
     {
       "file": "README.md",
@@ -20,8 +20,8 @@
     },
     {
       "file": "release/known-limitations.md",
-      "bytes": 10471,
-      "sha256": "ac146aa16dd33c49b24de81de46d63596cf271de2f9a8f5f68ef9c0c556b6674"
+      "bytes": 10949,
+      "sha256": "d6c8a6ae87fd2061805b85a5eb9bb682faa44dbf96c17816e3c4dec215ef1a8f"
     },
     {
       "file": "policies/policy_v1.yaml",
@@ -72,8 +72,9 @@
   "privacy_and_signoff_hygiene": {
     "users_path_hits": [],
     "handover_kit_secret_findings": {},
-    "forged_signoff_files_in_release_or_review": [],
-    "human_signoff_policy": "pending_until_human_review",
+    "forged_signoff_files_in_release": [],
+    "evaluator_machine_lock_violations": [],
+    "evaluator_machine_signoff_policy": "always_pending_and_null_score",
     "zero_real_data_synthetic_only": true
   }
 }
