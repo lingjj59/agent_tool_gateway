@@ -1,7 +1,7 @@
 {
-  "run_id": "m6-20261216T061113Z-829ffa",
+  "run_id": "m6-20261216T061853Z-798858",
   "target_version": "v0.2",
-  "recorded_at_utc": "2026-12-16T06:11:23.517538+00:00",
+  "recorded_at_utc": "2026-12-16T06:19:03.330922+00:00",
   "stage_1_clean_reset": {
     "exit_code": 0,
     "seeded_tickets": 2,
@@ -25,8 +25,8 @@
   },
   "stage_4_backup": {
     "sqlite_backup_method": "sqlite3.Connection.backup",
-    "backup_db_sha256": "327fda6d85f075bb207fddca4cab259c24c7a31367a655cc5f29b8f1da87b294",
-    "backup_audit_sha256": "66d03b05f7b7530655535194ba4143b97579c4a8115cf603a05751c41019af52",
+    "backup_db_sha256": "e6e02d6f35919e755547c5a0209d8a1cf3332e3852b584e45d3fdfcdcece4042",
+    "backup_audit_sha256": "9026ebfd9c55ec56139fa24328260b2e596aa2265296eb0b4033aabaaa6ba252",
     "pre_wipe_table_counts": {
       "sessions": 1,
       "idempotency_records": 4,
@@ -49,8 +49,8 @@
     "full_runtime_wipe_verified": true
   },
   "stage_6_restore_and_live_uvicorn_2": {
-    "audit_jsonl_sha256_before": "66d03b05f7b7530655535194ba4143b97579c4a8115cf603a05751c41019af52",
-    "audit_jsonl_sha256_after": "66d03b05f7b7530655535194ba4143b97579c4a8115cf603a05751c41019af52",
+    "audit_jsonl_sha256_before": "9026ebfd9c55ec56139fa24328260b2e596aa2265296eb0b4033aabaaa6ba252",
+    "audit_jsonl_sha256_after": "9026ebfd9c55ec56139fa24328260b2e596aa2265296eb0b4033aabaaa6ba252",
     "audit_jsonl_byte_identical": true,
     "sqlite_tables_identical_after_restore": true,
     "live_session_matches_pre_wipe": true,

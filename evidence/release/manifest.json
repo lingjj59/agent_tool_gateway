@@ -1,10 +1,10 @@
 {
-  "run_id": "m6-20261216T061113Z-829ffa",
-  "recorded_at_utc": "2026-12-16T06:11:23.517946+00:00",
+  "run_id": "m6-20261216T061853Z-798858",
+  "recorded_at_utc": "2026-12-16T06:19:03.331325+00:00",
   "target_version": "v0.2",
   "evidence_source": "peer_runner",
   "evidence_strength": "OBSERVED",
-  "git_head": "2345029da66349168bee16cdeab9bdbeb5f277a1",
+  "git_head": "2e275a6ed273e584f8651f523bbe59d8b028ddf5",
   "git_dirty": false,
   "python_version": "3.13.16",
   "policy_v1_path": "policies/policy_v1.yaml",
@@ -13,39 +13,39 @@
     {
       "file": "audit-after-restore.jsonl",
       "bytes": 3394,
-      "sha256": "66d03b05f7b7530655535194ba4143b97579c4a8115cf603a05751c41019af52"
+      "sha256": "9026ebfd9c55ec56139fa24328260b2e596aa2265296eb0b4033aabaaa6ba252"
     },
     {
       "file": "audit-before-wipe.jsonl",
       "bytes": 3394,
-      "sha256": "66d03b05f7b7530655535194ba4143b97579c4a8115cf603a05751c41019af52"
+      "sha256": "9026ebfd9c55ec56139fa24328260b2e596aa2265296eb0b4033aabaaa6ba252"
     },
     {
       "file": "o7-compliance-snapshot.json",
       "bytes": 2185,
-      "sha256": "660fc548d2e0c3f72ce9e3a57684c6ef0481ddd7d55f3b8e773cd5831e5acf04",
+      "sha256": "d7f9584905b35b5131047a5494ea2e0934a7e9ad56143e2480d51a25be8a6da7",
       "evidence_source": "static_artifact",
       "evidence_strength": "STATIC"
     },
     {
       "file": "pytest-clean-env.txt",
-      "bytes": 15308,
-      "sha256": "3ca516922aee2e4fefcde2187a397ffca18f08798c6850ed445b5060054c9762"
+      "bytes": 15547,
+      "sha256": "cc1349152873c80e19bc15d5ddc8371e747b023cdc9f87969cff04a299391c63"
     },
     {
       "file": "recovery-drill-report.json",
       "bytes": 2773,
-      "sha256": "7cfc2399162d7180eecb43a5fade5fc2ede95ca9cb2f31812ea0709cc35bd160"
+      "sha256": "81f96c5e07fa556671eaea644b90ff926d0e8be104777b401da001e2de6488cc"
     },
     {
       "file": "sqlite-after-restore.json",
       "bytes": 5966,
-      "sha256": "5670d88fa52927afdc4ee8e0242198deef6659610e08f0b2306ee4f57df874e9"
+      "sha256": "f80583a909cded5688c2703464e8156d1d3619c083e9dad2a63ccb6f3184ec4c"
     },
     {
       "file": "sqlite-before-wipe.json",
       "bytes": 5966,
-      "sha256": "5670d88fa52927afdc4ee8e0242198deef6659610e08f0b2306ee4f57df874e9"
+      "sha256": "f80583a909cded5688c2703464e8156d1d3619c083e9dad2a63ccb6f3184ec4c"
     }
   ]
 }
