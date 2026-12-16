@@ -2,7 +2,7 @@
 
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E2 Change）`
 - **绑定基线与原始证据**：`v0.2`（`git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`，`git_dirty: false`）｜Run ID `e2-20261215T135804Z-e46418`｜[evidence/e2/](../evidence/e2/)
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
 
@@ -94,4 +94,4 @@
 
 ---
 
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

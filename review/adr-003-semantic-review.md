@@ -1,6 +1,6 @@
 # ADR-003：主网关维持纯规则零外网基线，语义二审不作同步硬拦截，定位为可选异步风险标注层
 
-- **Status**：Proposed / Pending Human Sign-off（对应 `OQ-01` 与实验证据 `e1-20261201T032548Z-96d6e7`）
+- **Status**：Accepted (`Approved by lingjj59`, `2026-12-16`, 对应 `OQ-01` 与实验证据 `e1-20261201T032548Z-96d6e7` 及 `v0.2` 审计补充 `v0.2-20261216T061844Z-854e6e`)
 - **Baseline & Evidence**：`v0.1`（`34e8a75`）｜E1 框架（`8340c4d`）｜E1 原始证据（`d74714b`）｜实验卡：[e1-experiment-card.md](./e1-experiment-card.md)
 
 ---
@@ -68,4 +68,4 @@
 
 ---
 
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

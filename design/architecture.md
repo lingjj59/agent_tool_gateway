@@ -152,6 +152,6 @@ stateDiagram-v2
 
 ### ADR-003：主网关维持纯规则零外网基线，语义二审定位为可选异步风险标注层
 
-- **Status**：Proposed / Pending Human Sign-off（绑定 E1 证据 `e1-20261201T032548Z-96d6e7`）
+- **Status**：Accepted（`Approved by lingjj59`, `2026-12-16`，绑定 E1 证据 `e1-20261201T032548Z-96d6e7` 与 `v0.2` 审计补充 `v0.2-20261216T061844Z-854e6e`）
 - **索引摘要**：经 E1 单变量实验实测，外部 LLM 语义二审在 `v0.1` `holdout` 3 轮上可消除合法角色内间接诱导漏报（Recall `0.000 → 1.000`、`FPR 0.000`、`~$0.000166/次`），但同步引入约 `1,329×` 延迟（`2.19 ms → 2,915.49 ms`）、打破零外网确定性并暴露 Fail-closed 可用性雪崩风险；同时 `v0.2` 审计披露原 `dataset.jsonl` 在 `send_email` 子集存在收件人正则捷径（启发式 `TP=15/FP=0/FN=0/TN=15`），并补充了去捷径语料 `eval/e1/dataset_v2.jsonl`（启发式 `F1 < 0.70`；在线 DeepSeek 复跑待外部 API Key）。因此维持主网关纯规则零外网基线不变，不将语义二审作为同步硬拦截器合入 `src/`，仅定位为未来显式开关开启（opt-in）的可选异步风险标注层（优先服务于 `send_email` 待审队列辅助人工审批，绝不取代 `X-Host-Token` 与最新 YAML 同步复核）。
 - **完整正文**：详见 [adr-003-semantic-review.md](../review/adr-003-semantic-review.md) 与实验卡 [e1-experiment-card.md](../review/e1-experiment-card.md)。

@@ -2,7 +2,7 @@
 
 - **审计对象**：`agent-tool-gateway` `v0.1` 冻结基线 + `E1` 单变量实验归档
 - **原始证据归档**：[audit_report.json](../evidence/evaluator/audit-v0.1-e1/audit_report.json)｜[manifest.json](../evidence/evaluator/audit-v0.1-e1/manifest.json)
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
 
@@ -72,4 +72,4 @@
 4. **在线 LLM Stage 2 复审诚实披露**：本轮预检严格零外网执行（`live_llm_call_executed: false`，`live_llm_status: "pending_external_api_key"`）；使用真实外部 LLM API 对 `gateway_v0.2_release_contract.json`（14 条需求）执行 Stage 2 判读，**待人类操作员在配置外部 `EVAL_API_KEY` 后按需执行**（命令见 [final-handover-signoff.md](./final-handover-signoff.md) 第 4 节）。
 
 - **强制锁定**：`score_suggestion: null`
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

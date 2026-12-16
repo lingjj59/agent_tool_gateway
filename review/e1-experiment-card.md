@@ -2,7 +2,7 @@
 
 - **实验归属**：`O4 工程取舍`（`agent-tool-gateway` 第 3 步阶段 A）
 - **绑定代码基线**：`v0.1`（`34e8a75`）｜E1 框架提交 `8340c4d`｜E1 原始证据提交 `d74714b`
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
 
@@ -179,4 +179,4 @@
 
 - **实验执行与证据校验人**：人类本机终端执行受控 API 实跑（`v0.1`）+ 独立审计离线确定性对照归档（`v0.2`）+ AI 只读核对与起草（数据已逐位核对 `evidence/e1/` 与 `evidence/v0.2/e1-heuristic-benchmark.json` 原件）
 - **决策接续**：对应架构取舍方案详见 [adr-003-semantic-review.md](./adr-003-semantic-review.md)（选项 A）。
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

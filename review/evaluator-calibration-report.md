@@ -2,7 +2,7 @@
 
 - **所属阶段**：第 4 步（`evaluator/`）· `O3 可信验证` / `O7 风险与边界声明`
 - **提交绑定**：EV-1 评价器实现（`7befbb3`）｜EV-2 实跑证据归档（`1d13334`）
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
 
@@ -105,4 +105,4 @@
 
 - **校准核对人**：AI 辅助核对（数据已逐位核对 `evidence/evaluator/calibration-v1/` 与 `evidence/evaluator/precheck-v0.2/` JSON 原件）
 - **强制锁定**：`score_suggestion: null`
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

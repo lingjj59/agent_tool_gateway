@@ -4,7 +4,7 @@
 - **绑定基线**：`target_version: v0.2`｜`git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`｜`git_dirty: false`
 - **修复前 Run ID（历史 `v0.1` 未修基线）**：`e3-before-20261202T071919Z-0fe6cc`（[before-fix-findings.json](../evidence/e3/before-fix-findings.json)，在 `manifest.json` 中显式标记 `"target_version": "v0.1"`）
 - **修复后 Run ID（干净树 `v0.2` 归档）**：`e3-after-20261215T135804Z-2792a1`（[manifest.json](../evidence/e3/manifest.json)）
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
 
@@ -87,4 +87,4 @@
 
 ## 6. 人工签署区
 
-- **Human Sign-off**：`Pending human sign-off`
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
