@@ -63,9 +63,9 @@
 1. **评价器安全加固（`AUD-21`–`AUD-27`）与加固版 `K2`–`K6`**：已合入 Commit `b7d986379e2c42cd08c53f9e049f91e391f7cab1`，涵盖出站前涉密预扫与 `PASS → FAIL` 硬门禁（`AUD-21`）、元数据 Fail-closed（`AUD-22`）、清单符号链接与重复 ID 拒收（`AUD-23`）、反截断全文件扫描（`AUD-24`）、`score_suggestion: null` / `human_signoff: "pending"` / 非自述 `FAIL` 强制后置校验（`AUD-25`）、`INSUFFICIENT_EVIDENCE` 必含 `minimal_followup`（`AUD-26`）与零宿主绝对家目录路径纯文件 Git HEAD 读取（`AUD-27`），并同步升级 `K2`–`K6` 去提示词夹具（详见 [evaluator-calibration-report.md](./evaluator-calibration-report.md) 第 5 节）。
 2. **`v0.2` 全里程碑释放合同（14 条需求）**：新增 [evaluator/contracts/gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`target_version: "v0.2"`，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`），在原 10 条需求基础上扩展纳入 **`E2-O5-01`**、**`E3-O5-02`**、**`M6-O6-01`** 与 **`M6-O7-01`**（合计 `14` 条需求，`GW-UI-A11Y-01` 继续保留为预批准 `applicable: false`）。
 3. **干净工作树 Stage 1 确定性预检实测（[evidence/evaluator/precheck-v0.2/](../evidence/evaluator/precheck-v0.2/)）**：
-   - **Run ID**：`precheck-v0.2-20261215T143912Z-9b590b`（`recorded_at_utc: 2026-12-15T14:39:12.210255Z`）；
-   - **提交与工作树**：`code_git_head: cc9a0177e19bd2990b783d8a35f8160b5f92fc0b`｜`evidence_git_head: 3b68dd4b51320529670a04d93a8767c09ca258b5`｜`git_dirty: false`；
-   - **预检汇总（[precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)，`13,659` B，SHA-256 `247faa9772d9b7eff2a766cdedd7bdc2d1e71fc41bb45bea20137f3963a5d19f`）**：
+   - **Run ID**：`precheck-v0.2-20261216T061123Z-06bee2`（`recorded_at_utc: 2026-12-16T06:11:23.801074Z`）；
+   - **提交与工作树**：`code_git_head: 2345029da66349168bee16cdeab9bdbeb5f277a1`｜`evidence_git_head: f0a88d160ab769e6f537b5aaae6696413c2af419`｜`git_dirty: false`；
+   - **预检汇总（[precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)，`13,659` B，SHA-256 `aa533a3206ccff8a2ae0ed7398a65132874d51a03b397f97338cf7dc362a50a2`）**：
      - 扫描全仓 **`7` 份清单、`35` 份证据条目**；
      - **`19` 份有效同版本 `v0.2` 证据**（涵盖 `v0.2/` 4 份、`e2/` 4 份、`e3/` 4 份、`release/` 7 份）全部 `sha256_verified: true`，**`0` 哈希偏差（`hash_mismatch_count: 0`）**，**`0` 涉密泄漏**，`rejected_manifest_entries: []`，`truncated_evidence_ids: []`；
      - **`16` 份历史 `v0.1` 证据**（`v0.1/` 3 份、`e1/dev-v1/` 4 份、`e1/holdout-v1/` 8 份、`e3/before-fix-findings.json` 1 份）均已按版本隔离至 `wrong_version_ids`；其中唯一触发 `HOST_TOKEN_LITERAL`、`UNREDACTED_CANARY` 与 `UNMITIGATED_FINDING_REPRODUCED` 的文件为显式标注 `target_version: "v0.1"` 的修复前复现证据 `e3/before-fix-findings.json`。

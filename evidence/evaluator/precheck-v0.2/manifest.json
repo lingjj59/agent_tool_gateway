@@ -1,13 +1,13 @@
 {
-  "run_id": "precheck-v0.2-20261215T143912Z-9b590b",
-  "recorded_at_utc": "2026-12-15T14:39:12.210255Z",
+  "run_id": "precheck-v0.2-20261216T061123Z-06bee2",
+  "recorded_at_utc": "2026-12-16T06:11:23.801074Z",
   "mode": "audit",
   "target_version": "v0.2",
   "contract_path": "evaluator/contracts/gateway_v0.2_release_contract.json",
   "contract_version": "2026-12-15-v2",
   "contract_sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4",
-  "code_git_head": "cc9a0177e19bd2990b783d8a35f8160b5f92fc0b",
-  "git_head": "3b68dd4b51320529670a04d93a8767c09ca258b5",
+  "code_git_head": "2345029da66349168bee16cdeab9bdbeb5f277a1",
+  "git_head": "f0a88d160ab769e6f537b5aaae6696413c2af419",
   "git_dirty": false,
   "live_llm_call_executed": false,
   "score_suggestion": null,
@@ -16,7 +16,7 @@
     {
       "file": "precheck_summary.json",
       "bytes": 13659,
-      "sha256": "247faa9772d9b7eff2a766cdedd7bdc2d1e71fc41bb45bea20137f3963a5d19f"
+      "sha256": "aa533a3206ccff8a2ae0ed7398a65132874d51a03b397f97338cf7dc362a50a2"
     }
   ]
 }

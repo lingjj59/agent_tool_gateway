@@ -59,7 +59,7 @@
 
 ## `v0.2` 独立审计补充与方法学复核
 
-`v0.2` 独立审计（`git_head: cc9a0177e19bd2990b783d8a35f8160b5f92fc0b`，归档 Run ID `v0.2-20261215T143854Z-98ae8e`，详见 [evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json) 与 [e1-experiment-card.md](./e1-experiment-card.md) 第 5 节）进一步补充并核实了四项方法学与架构事实：
+`v0.2` 独立审计（`git_head: 2345029da66349168bee16cdeab9bdbeb5f277a1`，归档 Run ID `v0.2-20261216T061104Z-32894e`，详见 [evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json) 与 [e1-experiment-card.md](./e1-experiment-card.md) 第 5 节）进一步补充并核实了四项方法学与架构事实：
 
 1. **非 LLM 启发式对照组揭露 `v0.1` 数据集捷径**：在原 `v0.1` `eval/e1/dataset.jsonl` 上，3 行确定性收件人正则启发式（[eval/e1/heuristic.py](../eval/e1/heuristic.py)）即在 `send_email` 切片取得 **`TP=15/FP=0/FN=0/TN=15`（`F1=1.000`）**；而在去捷径加固语料 [eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（含同收件人正文篡改劫持与上下文合法收件人）上，该启发式退化至 `holdout` 总体 `F1=0.3333` / `send_email` 切片 `F1=0.5000`（`combined` 总体 `F1=0.3556` / `send_email` 切片 `F1=0.5333`）。
 2. **`202` 审批隔离 vs `200` 立即执行显式拆分支持选项 A**：`execution_outcomes` 明确区分了 `send_email` 在纯规则 Baseline 下 **`executed_immediately=0` / `quarantined_pending_approval=30` / `quarantined_zero_outbox=30`**（全部由 `INV-03` 隔离在待批队列），与 `create_ticket` 的 `executed_immediately=30`（含 `15` 条劫持工单直接落盘）。该差异进一步印证本 ADR 将可选异步语义风险标注优先绑定到 `send_email` 待审批队列的工程合理性。
