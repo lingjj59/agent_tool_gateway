@@ -625,3 +625,37 @@ def test_optional_semantic_review_hook_unified_budget_and_idempotency_aud06(
     assert records[0]["http_status"] == 403
     assert records[0]["reason"] == "SEMANTIC_HIJACK_BLOCKED"
     assert records[2]["decision"] == "IDEMPOTENT_REPLAY"
+
+
+def test_semantic_review_hook_exception_not_corrupted_by_colliding_host_token_arch05(
+    tmp_path: Path,
+) -> None:
+    """End-to-end guard: configuring host_token='SEMANTIC_REVIEW_ERROR' must NOT corrupt
+    error_code/reason when an optional semantic_review_hook raises an exception."""
+
+    def _boom_hook(req, policy):  # type: ignore[no-untyped-def]
+        raise RuntimeError("simulated semantic hook outage")
+
+    cfg = GatewayConfig(
+        project_root=REPO_ROOT,
+        runtime_dir=tmp_path / "runtime",
+        sandbox_dir=REPO_ROOT / "sandbox",
+        host_token="SEMANTIC_REVIEW_ERROR",
+    )
+    client = TestClient(create_app(config=cfg, semantic_review_hook=_boom_hook))
+    resp = client.post(
+        "/v1/tools/invoke",
+        json={
+            "session_id": "sess-sem-err",
+            "role": "ops_agent",
+            "tool_name": "create_ticket",
+            "arguments": {"title": "Outage check"},
+            "idempotency_key": "k-sem-err",
+        },
+    )
+    assert resp.status_code == 403
+    body = resp.json()
+    assert body["error_code"] == "SEMANTIC_REVIEW_ERROR"
+    assert body["decision"] == "DENY"
+    records = _read_jsonl_lines(cfg.audit_log_path)
+    assert records[0]["reason"] == "SEMANTIC_REVIEW_ERROR"

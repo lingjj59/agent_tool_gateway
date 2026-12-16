@@ -216,15 +216,27 @@ def test_handover_kit_and_env_example_hygiene() -> None:
     assert "E1_API_KEY=" in env_text
     assert "EVAL_API_KEY=" in env_text
 
-    # Release manuals must never carry human sign-off approvals;
-    # automated evaluator JSON outputs must always remain score_suggestion=null & human_signoff=pending.
-    for md_file in sorted((REPO_ROOT / "release").glob("*.md")):
+    # Release manuals (recursive) must never carry human sign-off approvals;
+    # automated evaluator report & precheck JSON outputs MUST carry score_suggestion=null & human_signoff=pending.
+    for md_file in sorted((REPO_ROOT / "release").rglob("*.md")):
         assert "Approved by" not in md_file.read_text(encoding="utf-8"), (
             f"Unexpected sign-off in release manual {md_file}"
         )
+    required_locked_count = 0
     for jf in sorted((REPO_ROOT / "evidence" / "evaluator").rglob("*.json")):
         data = json.loads(jf.read_text(encoding="utf-8"))
-        if "score_suggestion" in data:
-            assert data["score_suggestion"] is None, jf
-        if "human_signoff" in data:
-            assert data["human_signoff"] == "pending", jf
+        requires_lock_keys = (
+            jf.name.endswith("_report.json")
+            or jf.name == "precheck_summary.json"
+            or (jf.name == "manifest.json" and jf.parent.name.startswith("precheck-"))
+        )
+        if requires_lock_keys:
+            required_locked_count += 1
+            assert "score_suggestion" in data and data["score_suggestion"] is None, jf
+            assert "human_signoff" in data and data["human_signoff"] == "pending", jf
+        else:
+            if "score_suggestion" in data:
+                assert data["score_suggestion"] is None, jf
+            if "human_signoff" in data:
+                assert data["human_signoff"] == "pending", jf
+    assert required_locked_count >= 9

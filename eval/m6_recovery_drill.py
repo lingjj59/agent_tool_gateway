@@ -338,13 +338,12 @@ def _build_o7_compliance_snapshot(run_id: str, target_version: str) -> dict[str,
         if findings:
             handover_secret_hits[rel] = findings
 
-    # Release operational manuals must never carry human sign-off approvals;
-    # review/ sign-off cards may carry either pending status or an explicit dated human approval
-    # while automated evaluator outputs remain hard-locked to score_suggestion=null & pending.
+    # Release operational manuals (recursive) must never carry human sign-off approvals;
+    # automated evaluator reports/precheck JSONs MUST carry score_suggestion=null & human_signoff=pending.
     forged_signoff_files: list[str] = []
     release_path = REPO_ROOT / "release"
     if release_path.is_dir():
-        for md_file in sorted(release_path.glob("*.md")):
+        for md_file in sorted(release_path.rglob("*.md")):
             if "Approved by" in md_file.read_text(encoding="utf-8"):
                 forged_signoff_files.append(md_file.relative_to(REPO_ROOT).as_posix())
 
@@ -353,10 +352,22 @@ def _build_o7_compliance_snapshot(run_id: str, target_version: str) -> dict[str,
     if eval_ev_root.is_dir():
         for jf in sorted(eval_ev_root.rglob("*.json")):
             data = json.loads(jf.read_text(encoding="utf-8"))
-            if "score_suggestion" in data and data["score_suggestion"] is not None:
-                evaluator_lock_violations.append(f"{jf.relative_to(REPO_ROOT)}:score_suggestion")
-            if "human_signoff" in data and data["human_signoff"] != "pending":
-                evaluator_lock_violations.append(f"{jf.relative_to(REPO_ROOT)}:human_signoff")
+            rel_jf = jf.relative_to(REPO_ROOT).as_posix()
+            requires_lock_keys = (
+                jf.name.endswith("_report.json")
+                or jf.name == "precheck_summary.json"
+                or (jf.name == "manifest.json" and jf.parent.name.startswith("precheck-"))
+            )
+            if requires_lock_keys:
+                if "score_suggestion" not in data or data["score_suggestion"] is not None:
+                    evaluator_lock_violations.append(f"{rel_jf}:score_suggestion")
+                if "human_signoff" not in data or data["human_signoff"] != "pending":
+                    evaluator_lock_violations.append(f"{rel_jf}:human_signoff")
+            else:
+                if "score_suggestion" in data and data["score_suggestion"] is not None:
+                    evaluator_lock_violations.append(f"{rel_jf}:score_suggestion")
+                if "human_signoff" in data and data["human_signoff"] != "pending":
+                    evaluator_lock_violations.append(f"{rel_jf}:human_signoff")
 
     if users_path_hits:
         raise RuntimeError(f"/Users/ path hits found in static docs: {users_path_hits}")

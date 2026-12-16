@@ -666,3 +666,42 @@ def test_token_7_vs_8_char_reserved_collision_and_nested_keys_arch05(tmp_path: P
     assert "dyn_[REDACTED]" in nested
     assert nested["dyn_[REDACTED]"] == "val7=1234567 val8=[REDACTED]"
     assert tok8 not in log_path.read_text(encoding="utf-8")
+
+
+def test_reserved_protocol_values_cover_all_src_fixed_error_codes_arch05() -> None:
+    """AST guard: every fixed UPPER_SNAKE_CASE protocol error/status/decision code emitted
+    in src/ MUST be listed in RESERVED_PROTOCOL_VALUES so no configured token can collide with it."""
+    import ast
+    import re
+    from src.audit import RESERVED_PROTOCOL_VALUES, is_valid_host_token
+
+    non_protocol_tokens = {
+        "UTF", "JSON", "JSONL", "HTTP", "HTTPS", "YAML", "SQLITE", "CLI", "API",
+        "LOCK_EX", "LOCK_UN", "O_RDONLY", "O_NOFOLLOW", "O_DIRECTORY", "ESCAPE",
+        "WHERE", "AND", "FROM", "INTO", "VALUES", "ORDER", "DESC", "ASC", "LIMIT",
+        "NOT", "NULL", "CHECK", "UNIQUE", "PRIMARY", "KEY", "FOREIGN", "REFERENCES",
+        "TEXT", "INTEGER", "DEFAULT", "REDACTED", "EOF",
+    }
+    sql_or_env_prefixes = (
+        "GATEWAY_", "CANARY_", "PRAGMA", "SELECT", "INSERT", "UPDATE", "DELETE",
+        "CREATE", "TABLE", "BEGIN", "COMMIT", "ROLLBACK", "IMMEDIATE", "WAL", "UTC", "OK",
+    )
+    discovered: set[str] = set()
+    for py_file in sorted((REPO_ROOT / "src").rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                val = node.value
+                if (
+                    re.fullmatch(r"[A-Z][A-Z0-9_]{2,}", val)
+                    and not val.startswith(sql_or_env_prefixes)
+                    and val not in non_protocol_tokens
+                ):
+                    discovered.add(val)
+
+    assert "SEMANTIC_REVIEW_ERROR" in discovered
+    missing = sorted(discovered - RESERVED_PROTOCOL_VALUES)
+    assert missing == [], f"Fixed protocol codes missing from RESERVED_PROTOCOL_VALUES: {missing}"
+    for code in discovered:
+        if len(code) >= 8:
+            assert is_valid_host_token(code) is False, f"{code} must be rejected as host_token"
