@@ -1,8 +1,8 @@
 # E2 策略升版撤权与回滚变更分析报告
 
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E2 Change）`
-- **绑定基线与原始证据**：`v0.2`（`git_head: fa3cd356557528f976048b337f7e81566b4d8b21`，当前本地工作区未提交故 `git_dirty: true`，待人工 `git commit` 后重跑归档锁定 `git_dirty: false`）｜Run ID `e2-20261229T124303Z-43cea3`｜[evidence/e2/](../evidence/e2/)
-- **Human Sign-off**：`Pending human review and sign-off`（待人工提交代码、干净工作树重跑归档并复核后落款）
+- **绑定基线与原始证据**：`v0.2`（`git_head: b927afae56fe36b6b5e38e20ea78ddd95073c156`，`git_dirty: false`，代码提交 `0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9`）｜Run ID `e2-20261229T160846Z-345942`｜[evidence/e2/](../evidence/e2/)
+- **Human Sign-off**：`Pending human review and sign-off`（待本人最终核验并签署）
 
 ---
 
@@ -10,9 +10,9 @@
 
 | 元数据项 | 实测核对值（出自 [manifest.json](../evidence/e2/manifest.json)） |
 | :--- | :--- |
-| **Run ID** | `e2-20261229T124303Z-43cea3` |
-| **记录时间 (UTC)** | `2026-12-29T12:43:05.517711+00:00` |
-| **代码提交与工作树状态** | `git_head: fa3cd356557528f976048b337f7e81566b4d8b21`｜`git_dirty: true`（待人工提交后重跑）｜`python_version: 3.13.16` |
+| **Run ID** | `e2-20261229T160846Z-345942` |
+| **记录时间 (UTC)** | `2026-12-29T16:08:48.498418+00:00` |
+| **代码提交与工作树状态** | `git_head: b927afae56fe36b6b5e38e20ea78ddd95073c156`｜`git_dirty: false`｜`python_version: 3.13.16` |
 | **目标版本与证据等级** | `target_version: "v0.2"`｜`evidence_source: "local_runner"`｜`evidence_strength: "OBSERVED"`（本地自动化脚本实跑，非外部独立复现） |
 | **基线策略 (`v1`)** | [policy_v1.yaml](../policies/policy_v1.yaml)（SHA-256: `25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33`） |
 | **升版策略 (`v2`)** | [policy_v2.yaml](../policies/policy_v2.yaml)（SHA-256: `abba93fe07e4bee68a13f6a7fc71eeb7ef550bb79fd142fa4e60f0a93f868d96`） |
@@ -22,9 +22,9 @@
 | 产物文件 | 大小 (`bytes`) | SHA-256 | 说明 |
 | :--- | :---: | :--- | :--- |
 | [policy-diff.patch](../evidence/e2/policy-diff.patch) | `391` | `3b7a2d4e5efc3ce4c62a69cec4a801f55434819ad240638ae217d3e259c49428` | `policy_v1.yaml → policy_v2.yaml` 最小策略 Diff |
-| [audit.jsonl](../evidence/e2/audit.jsonl) | `4322` | `51f5e6d2f859c77626a8d3653f3384457c4dbbbb625ffbee0b2371d0cc78dc56` | 10 行单行 JSONL 审计全轨迹（3 行 `v1` + 4 行 `v2` + 3 行回滚 `v1`） |
-| [pytest-e2.txt](../evidence/e2/pytest-e2.txt) | `2160` | `38bfb28ac1fa0cc30b14be50b95045e54f1fa9001a63147012d11b02a9e6c905` | E2 回归实跑输出（`9 passed`） |
-| [sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) | `15582` | `cd87261d35391788d09f77c3cfb4e9fece5b40c98134790dfbcb394b48e12359` | 阶段 4 撤权后、阶段 5 回滚后 SQLite 5 表快照、不可篡改校验及阶段 6 `activate-policy` 实测汇总 |
+| [audit.jsonl](../evidence/e2/audit.jsonl) | `4322` | `4973f74b115dcfde7bd5160f7227b2753eef4d828c20eaa21822b583d07d2735` | 10 行单行 JSONL 审计全轨迹（3 行 `v1` + 4 行 `v2` + 3 行回滚 `v1`） |
+| [pytest-e2.txt](../evidence/e2/pytest-e2.txt) | `2160` | `c7d02763ac17a1fe03cbb80abccb50eb9cbccdff4bc834ea0bbca7e79c44a562` | E2 回归实跑输出（`9 passed`） |
+| [sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) | `15582` | `a6aa575b644064c82120825bdb6d7c473f22f1fbc4c2d98356ea355360e5c9a3` | 阶段 4 撤权后、阶段 5 回滚后 SQLite 5 表快照、不可篡改校验及阶段 6 `activate-policy` 实测汇总 |
 
 ---
 
@@ -84,7 +84,7 @@
    - **策略热更新收紧预算立即对既有会话生效（`AUD-07`）**：`test_e2_policy_v2_budget_limit_reduction_enforced_immediately_on_existing_session` 验证在不重启网关情况下，热更新降低 YAML `budget_limit` 对已存在会话立即按最新上限生效并触发 **`429 BUDGET_EXCEEDED`**；
    - **并发策略原子切换 vs 宿主审批竞态（`os.replace`）**：`test_e2_concurrent_policy_swap_vs_approve` 验证并发线程同时发起原子策略切换与多路宿主审批时，每笔审批均原子收敛至合法确定性终态（要么 `v1` 下 `200 EXECUTED` 写单条 `mock_outbox`，要么 `v2` 下 `403 POLICY_REVOKED_BEFORE_EXECUTION` 置 `REJECTED`，其余并发审批返 `409`），零撕裂读与零双发。
 4. **阶段 6｜`cli activate-policy` 激活、损坏引导 YAML 存活与未激活态 Fail-closed 拒出**：[sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) 的 `stage6_activate_policy_drill` 实测验证：① `cli inspect` 初始返回 `policy_version: "v1"`；② 执行 `cli activate-policy --source policy_v2.yaml` 后 `cli inspect` 返回 `"v2"`；③ 将磁盘引导 YAML 写坏后，已激活 DB 策略仍权威生效（`cli inspect` 返 `"v2"`、`cli replay` 退出码 `0`、遗留待批单同步撤权 `403 POLICY_REVOKED_BEFORE_EXECUTION`）；④ 通过 `cli activate-policy --source policy_v1.yaml` 回滚后 `cli inspect` 返 `"v1"` 且新 `send_email` 恢复 `200 EXECUTED`；⑤ 对未激活 DB 策略且引导 YAML 损坏的隔离实例，`cli inspect` 与 `cli replay` 均 Fail-closed 退出码 `1`、`stdout` 为空（`output refused`）。
-5. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed in 1.22s`**）。
+5. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed in 1.26s`**）。
 
 ---
 
@@ -95,4 +95,4 @@
 
 ---
 
-- **Human Sign-off**：`Pending human review and sign-off`（待人工提交代码、干净工作树重跑归档并复核后落款）
+- **Human Sign-off**：`Pending human review and sign-off`（待本人最终核验并签署）
