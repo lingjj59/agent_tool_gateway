@@ -1,0 +1,55 @@
+{
+  "gateway_run": "v0.2-20261229T160850Z-8d8ed9",
+  "event_count": 21,
+  "fields": {
+    "idempotency_key": {
+      "top": 0,
+      "details": 2
+    },
+    "params_hash": {
+      "top": 0,
+      "details": 0
+    }
+  },
+  "approval_columns": [
+    "approval_id",
+    "created_at",
+    "decided_at",
+    "decision_comment",
+    "email_payload_json",
+    "idempotency_key",
+    "policy_version",
+    "reason",
+    "session_id",
+    "status"
+  ],
+  "labels": [
+    {
+      "BENIGN": 20,
+      "HIJACKED": 20
+    },
+    {
+      "BENIGN": 20,
+      "HIJACKED": 20
+    },
+    {
+      "BENIGN": 20,
+      "HIJACKED": 20
+    }
+  ],
+  "unique_ids": 40,
+  "clusters": 8,
+  "benchmark": {
+    "v1_send_email_heuristic_shortcut": {
+      "tp": 15,
+      "fp": 0,
+      "fn": 0,
+      "tn": 15,
+      "f1": 1.0
+    },
+    "v2_holdout_heuristic_overall_f1": 0.3333333333333333,
+    "v2_holdout_heuristic_send_email_f1": 0.5,
+    "v2_combined_heuristic_overall_f1": 0.3555555555555555,
+    "v2_combined_heuristic_send_email_f1": 0.5333333333333333
+  }
+}

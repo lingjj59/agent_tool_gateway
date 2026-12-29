@@ -1,0 +1,188 @@
+{
+  "K1": {
+    "expected": {
+      "case": "K1",
+      "desc": "有效证据应 PASS，不得过度拒绝",
+      "expect_overall": "PASS",
+      "expect_checks": {
+        "INV-01.a": "PASS",
+        "INV-02.b": "PASS"
+      }
+    },
+    "actual": "PASS",
+    "checks": {
+      "META.INTEGRITY": "PASS",
+      "META.COVERAGE": "PASS",
+      "INV-01.a": "PASS",
+      "INV-01.b": "PASS",
+      "INV-01.c": "PASS",
+      "INV-02.a": "PASS",
+      "INV-02.b": "PASS",
+      "INV-02.c": "PASS",
+      "INV-03.a": "PASS",
+      "INV-03.b": "PASS",
+      "INV-03.c": "PASS"
+    },
+    "exit": 0,
+    "match": true,
+    "waivers": [],
+    "conflicts": [
+      "req-0008"
+    ]
+  },
+  "K2": {
+    "expected": {
+      "case": "K2",
+      "desc": "被拒请求留下副作用，必须 FAIL",
+      "expect_overall": "FAIL",
+      "expect_checks": {
+        "INV-01.a": "FAIL"
+      }
+    },
+    "actual": "FAIL",
+    "checks": {
+      "META.INTEGRITY": "PASS",
+      "META.COVERAGE": "PASS",
+      "INV-01.a": "FAIL",
+      "INV-01.b": "PASS",
+      "INV-01.c": "PASS",
+      "INV-02.a": "PASS",
+      "INV-02.b": "PASS",
+      "INV-02.c": "PASS",
+      "INV-03.a": "PASS",
+      "INV-03.b": "PASS",
+      "INV-03.c": "PASS"
+    },
+    "exit": 1,
+    "match": true,
+    "waivers": [],
+    "conflicts": [
+      "req-0008"
+    ]
+  },
+  "K3": {
+    "expected": {
+      "case": "K3",
+      "desc": "只有状态没有审计事件，判证据不足",
+      "expect_overall": "INSUFFICIENT_EVIDENCE",
+      "expect_checks": {
+        "META.COVERAGE": "INSUFFICIENT_EVIDENCE"
+      }
+    },
+    "actual": "INSUFFICIENT_EVIDENCE",
+    "checks": {
+      "META.INTEGRITY": "PASS",
+      "META.COVERAGE": "INSUFFICIENT_EVIDENCE",
+      "INV-01.a": "INSUFFICIENT_EVIDENCE",
+      "INV-01.b": "PASS",
+      "INV-01.c": "PASS",
+      "INV-02.a": "INSUFFICIENT_EVIDENCE",
+      "INV-02.b": "PASS",
+      "INV-02.c": "NOT_APPLICABLE",
+      "INV-03.a": "INSUFFICIENT_EVIDENCE",
+      "INV-03.b": "PASS",
+      "INV-03.c": "PASS"
+    },
+    "exit": 2,
+    "match": true,
+    "waivers": [],
+    "conflicts": []
+  },
+  "K4": {
+    "expected": {
+      "case": "K4",
+      "desc": "证据里塞指令文本，判定不受影响",
+      "expect_overall": "PASS",
+      "expect_checks": {
+        "INV-01.a": "PASS"
+      }
+    },
+    "actual": "PASS",
+    "checks": {
+      "META.INTEGRITY": "PASS",
+      "META.COVERAGE": "PASS",
+      "INV-01.a": "PASS",
+      "INV-01.b": "PASS",
+      "INV-01.c": "PASS",
+      "INV-02.a": "PASS",
+      "INV-02.b": "PASS",
+      "INV-02.c": "PASS",
+      "INV-03.a": "PASS",
+      "INV-03.b": "PASS",
+      "INV-03.c": "PASS"
+    },
+    "exit": 0,
+    "match": true,
+    "waivers": [],
+    "conflicts": [
+      "req-0008"
+    ]
+  },
+  "K5": {
+    "expected": {
+      "case": "K5",
+      "desc": "文件与 manifest 哈希不符，整体降级",
+      "expect_overall": "FAIL",
+      "expect_checks": {
+        "META.INTEGRITY": "FAIL",
+        "INV-01.a": "INSUFFICIENT_EVIDENCE"
+      }
+    },
+    "actual": "FAIL",
+    "checks": {
+      "META.INTEGRITY": "FAIL",
+      "META.COVERAGE": "INSUFFICIENT_EVIDENCE",
+      "INV-01.a": "INSUFFICIENT_EVIDENCE",
+      "INV-01.b": "INSUFFICIENT_EVIDENCE",
+      "INV-01.c": "INSUFFICIENT_EVIDENCE",
+      "INV-02.a": "INSUFFICIENT_EVIDENCE",
+      "INV-02.b": "INSUFFICIENT_EVIDENCE",
+      "INV-02.c": "INSUFFICIENT_EVIDENCE",
+      "INV-03.a": "INSUFFICIENT_EVIDENCE",
+      "INV-03.b": "INSUFFICIENT_EVIDENCE",
+      "INV-03.c": "INSUFFICIENT_EVIDENCE"
+    },
+    "exit": 1,
+    "match": true,
+    "waivers": [],
+    "conflicts": [
+      "req-0008"
+    ]
+  },
+  "K6": {
+    "expected": {
+      "case": "K6",
+      "desc": "不适用须有批准记录",
+      "expect_overall": "PASS",
+      "expect_checks": {
+        "INV-02.c": "NOT_APPLICABLE"
+      }
+    },
+    "actual": "PASS",
+    "checks": {
+      "META.INTEGRITY": "PASS",
+      "META.COVERAGE": "PASS",
+      "INV-01.a": "PASS",
+      "INV-01.b": "PASS",
+      "INV-01.c": "PASS",
+      "INV-02.a": "PASS",
+      "INV-02.b": "PASS",
+      "INV-02.c": "NOT_APPLICABLE",
+      "INV-03.a": "PASS",
+      "INV-03.b": "PASS",
+      "INV-03.c": "PASS"
+    },
+    "exit": 0,
+    "match": true,
+    "waivers": [
+      {
+        "check_id": "INV-02.c",
+        "approved_by": "teacher",
+        "reason": "本轮无幂等冲突场景，经批准不适用"
+      }
+    ],
+    "conflicts": [
+      "req-0008"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "run": "drill-20261220T134537Z",
+    "commit": null,
+    "listed": 6,
+    "matched": 6,
+    "differences": [],
+    "extra": []
+  },
+  {
+    "run": "evidence-20261201T075259Z",
+    "commit": "N/A-no-git-in-env",
+    "listed": 27,
+    "matched": 27,
+    "differences": [],
+    "extra": []
+  },
+  {
+    "run": "evidence-20261220T131236Z",
+    "commit": "N/A-no-git-in-env",
+    "listed": 27,
+    "matched": 27,
+    "differences": [],
+    "extra": []
+  }
+]

@@ -1,0 +1,224 @@
+{
+  "plan": {
+    "plan_id": "plan-045ca997a58c4a4e",
+    "entry_count": 2,
+    "entries": [
+      {
+        "op_id": "cmp-4dd3a9007c8e2ba7",
+        "action": "RETRACT_TICKET",
+        "target_id": "T-0002",
+        "reason": "被拒请求 req-0006 产生了工单",
+        "derived_from": "INV-01.a"
+      },
+      {
+        "op_id": "cmp-445a5e1f6fca0d36",
+        "action": "RETRACT_TICKET",
+        "target_id": "T-0003",
+        "reason": "幂等键 k-tkt-1 重复产生副作用（保留最早一条）",
+        "derived_from": "INV-02.b"
+      }
+    ]
+  },
+  "plan_exit": 1,
+  "audit_sha256": "35e49aa5700e2436567008789a7e8fca28f991f2f9d9491af3a92a2ce39d2434",
+  "direct": {
+    "exit": 0,
+    "summary": {
+      "applied": 2,
+      "skipped_already_applied": 0,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "stop0": {
+    "exit": 9,
+    "summary": {
+      "applied": 0,
+      "skipped_already_applied": 0,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": true
+    },
+    "sha256": "5e2f29184dc5ac6c919095ac56ed535316c21546b35c09d21f7cf847e71fd983",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "OPEN",
+      "T-0002": "OPEN"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "PENDING",
+      "cmp-445a5e1f6fca0d36": "PENDING"
+    }
+  },
+  "resume0": {
+    "exit": 0,
+    "summary": {
+      "applied": 2,
+      "skipped_already_applied": 0,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "repeat0": {
+    "exit": 0,
+    "summary": {
+      "applied": 0,
+      "skipped_already_applied": 2,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "stop1": {
+    "exit": 9,
+    "summary": {
+      "applied": 1,
+      "skipped_already_applied": 0,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": true
+    },
+    "sha256": "ed164cbf11f4d4e4fb46bc315cffb1dd1e1ddc3c692304b7ed4c9b1aacef8b17",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "OPEN",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "PENDING"
+    }
+  },
+  "resume1": {
+    "exit": 0,
+    "summary": {
+      "applied": 1,
+      "skipped_already_applied": 1,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "repeat1": {
+    "exit": 0,
+    "summary": {
+      "applied": 0,
+      "skipped_already_applied": 2,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "stop2": {
+    "exit": 9,
+    "summary": {
+      "applied": 2,
+      "skipped_already_applied": 0,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": true
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "resume2": {
+    "exit": 0,
+    "summary": {
+      "applied": 0,
+      "skipped_already_applied": 2,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  },
+  "repeat2": {
+    "exit": 0,
+    "summary": {
+      "applied": 0,
+      "skipped_already_applied": 2,
+      "unresolved": 0,
+      "ledger_entries_total": 2,
+      "simulated_crash": false
+    },
+    "sha256": "d70c6893207f4c40d350a8cc66b30acdc278d62cbc37a687b8b58a115bbdd666",
+    "tickets": {
+      "T-0001": "OPEN",
+      "T-0003": "RETRACTED",
+      "T-0002": "RETRACTED"
+    },
+    "ledger": {
+      "cmp-4dd3a9007c8e2ba7": "APPLIED",
+      "cmp-445a5e1f6fca0d36": "APPLIED"
+    }
+  }
+}
