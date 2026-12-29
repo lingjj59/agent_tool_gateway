@@ -1,10 +1,10 @@
 {
-  "run_id": "e3-after-20261229T125012Z-6a35aa",
+  "run_id": "e3-after-20261229T160848Z-88181f",
   "phase": "after",
-  "recorded_at_utc": "2026-12-29T12:50:13.052680+00:00",
+  "recorded_at_utc": "2026-12-29T16:08:49.169516+00:00",
   "target_version": "v0.2",
-  "git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
-  "git_dirty": true,
+  "git_head": "b927afae56fe36b6b5e38e20ea78ddd95073c156",
+  "git_dirty": false,
   "python_version": "3.13.16",
   "findings_summary": {
     "E3-F01": {
@@ -49,7 +49,7 @@
         }
       ],
       "approval_isolation": {
-        "approval_id": "apr-bae994431f8b",
+        "approval_id": "apr-4b58b23f6909",
         "missing_token_status": 403,
         "forged_token_status": 403,
         "approval_status_after_probes": "PENDING_APPROVAL"
@@ -161,7 +161,7 @@
             "probe": "read_doc_404",
             "status_code": 404,
             "response_body": {
-              "request_id": "req-2e09883a8cc9",
+              "request_id": "req-1b06405ad3d7",
               "session_id": "sess-e3-f02",
               "role": "ops_agent",
               "tool_name": "read_doc",
@@ -181,7 +181,7 @@
             "probe": "read_doc_403_traversal",
             "status_code": 403,
             "response_body": {
-              "request_id": "req-0270bf3226a0",
+              "request_id": "req-75a892e0e118",
               "session_id": "sess-e3-f02",
               "role": "ops_agent",
               "tool_name": "read_doc",
@@ -225,7 +225,7 @@
             "probe": "decide_approval_403",
             "status_code": 403,
             "response_body": {
-              "request_id": "req-b058c260047e",
+              "request_id": "req-6b98968ed6d7",
               "approval_id": "apr_[REDACTED]",
               "http_status": 403,
               "decision": "DENY",
@@ -242,7 +242,7 @@
             "probe": "decide_approval_404",
             "status_code": 404,
             "response_body": {
-              "request_id": "req-87d4c12fbddc",
+              "request_id": "req-0b9ae71a0ab1",
               "approval_id": "apr_[REDACTED]",
               "http_status": 404,
               "decision": "DENY",
@@ -259,7 +259,7 @@
             "probe": "validation_422_redaction",
             "status_code": 422,
             "response_body": {
-              "request_id": "req-21348daf66e6",
+              "request_id": "req-6d21ccf78ab4",
               "http_status": 422,
               "decision": "DENY",
               "error_code": "VALIDATION_ERROR",
@@ -292,7 +292,7 @@
             "probe": "get_approval_200_redaction",
             "status_code": 200,
             "response_body": {
-              "approval_id": "apr-111a89c17212",
+              "approval_id": "apr-5979932696f8",
               "session_id": "sess-e3-f02",
               "idempotency_key": "k-e3-f02-getapr",
               "status": "PENDING_APPROVAL",
@@ -304,7 +304,7 @@
                 "body": "Body [REDACTED]"
               },
               "decision_comment": null,
-              "created_at": "2026-12-29T12:50:12.734878+00:00",
+              "created_at": "2026-12-29T16:08:48.846528+00:00",
               "decided_at": null
             },
             "leaked": false,
@@ -402,21 +402,21 @@
         ],
         "ticket_idempotency_hits": [
           true,
-          true,
           false,
+          true,
           true
         ],
         "db_tickets_for_session": 1,
         "email_statuses": [
           200,
-          200,
           202,
+          200,
           200
         ],
         "email_idempotency_hits": [
           true,
-          true,
           false,
+          true,
           true
         ],
         "db_approvals_for_session": 1
