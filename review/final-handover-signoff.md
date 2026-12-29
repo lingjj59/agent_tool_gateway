@@ -12,7 +12,7 @@
   - **`<FINAL_CODE_SHA>`**：`0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9`（`fix(v0.2): resolve evaluator deadlock, runtime bugs, context shortcut, and docs`）
   - **`<LOCAL_RUNNER_BASE_SHA>`**：`b927afae56fe36b6b5e38e20ea78ddd95073c156`（`chore(evidence): switch v0.2 manifests to local_runner before clean-tree archive`）
   - **`<CLEAN_EVIDENCE_SHA>`**：`1f4ff6598ac2ef5369c430a45884289020a97649`（`chore(evidence): archive clean-tree v0.2, E2, E3, and M6 evidence (234 passed)`）
-- **强制锁定与签署状态**：`score_suggestion: null`（评价器机器输出 `evidence/evaluator/**` 保持 `human_signoff: "pending"` 不变）｜`Human Sign-off: pending`（全部代码与干净工作树证据已提交且 `git_dirty: false`，待本人最终核验后落款并打 `v0.2` Tag）
+- **强制锁定与签署状态**：`score_suggestion: null`（评价器机器输出 `evidence/evaluator/**` 保持 `human_signoff: "pending"` 不变）｜`Human Sign-off: Approved by lingjj59 (2026-12-30)`
 
 ---
 
@@ -109,17 +109,17 @@
 
 ## 5. 人类核验与最终签署清单（Human Verification & Sign-Off Checklist）
 
-> **签署说明**：已完成代码修复（`0bb2c942`）、文档口径对齐、`frozen_candidates_v2` 反捷径重构及干净工作树 `evidence/` 归档（`b927afae` → `1f4ff659`，全部 `manifest.json` 均为 `git_dirty: false`，`234 passed`）。以下人工核验勾选框与最终落款保持**待本人确认签署（`pending`）**；评价器机器输出（`evidence/evaluator/**`）始终保持 `score_suggestion: null` 与 `human_signoff: "pending"`。
+> **签署说明**：已完成代码修复（`0bb2c942`）、文档口径对齐、`frozen_candidates_v2` 反捷径重构及干净工作树 `evidence/` 归档（`b927afae` → `1f4ff659`，全部 `manifest.json` 均为 `git_dirty: false`，`234 passed`）；评价器机器输出（`evidence/evaluator/**`）严格保持 `score_suggestion: null` 与 `human_signoff: "pending"` 不变。
 
-- [ ] **提交链与干净工作树核验**：确认 `0bb2c942`、`b927afae`、`1f4ff659` 提交链、全部 `manifest.json` `git_dirty: false`、`o7-compliance-snapshot.json` 7 文件哈希匹配且 `.venv/bin/pytest -v eval/`（`234 passed`）通过。
-- [ ] **E1 与 ADR-003 工程取舍核验**：审阅 [e1-experiment-card.md](./e1-experiment-card.md)、[adr-003-semantic-review.md](./adr-003-semantic-review.md) 及去上下文捷径后的 `eval/e1/frozen_candidates_v2/`（`candidates_sha256: 9a3458ea...`），确认知悉在线 `v2` DeepSeek 复跑尚待外部 `E1_API_KEY`。
-- [ ] **评价器校准与 `v0.2` 确定性预结核验**：审阅 [evaluator-calibration-report.md](./evaluator-calibration-report.md)、[evaluator-audit-v0.1-e1.md](./evaluator-audit-v0.1-e1.md) 与 [precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)（`7` 清单、`35` 条目、`19` 有效 `v0.2` 零偏差零泄密零反例误报、`16` 历史 `v0.1` 隔离），确认评价器输出均严格保持 `score_suggestion: null` 与 `human_signoff: "pending"`，`local_runner/OBSERVED` 来源披露清楚。
-- [ ] **E2 策略升版撤权与回滚核验**：审阅 [e2-change-report.md](./e2-change-report.md) 与 [evidence/e2/](../evidence/e2/)（`e2-20261229T160846Z-345942`，`9 passed`），确认 `activate-policy` 激活/回滚、损坏引导 YAML 行为差异（已激活存活 / 未激活 Fail-closed 退出码 `1`）及 `cli inspect` 输出 `policy_version` 均已验证。
-- [ ] **E3 4 方向 Red Team 与整改闭环核验**：审阅 [e3-redteam-findings-and-fixes.md](./e3-redteam-findings-and-fixes.md) 与 [evidence/e3/](../evidence/e3/)（`e3-after-20261229T160848Z-88181f`，`7 passed`），确认 `E3-F01` 预算绕过与 `E3-F02`（`0/8` 泄漏）均已闭环。
-- [ ] **M6 交接包与活体恢复演练核验**：审阅 [README.md](../README.md)、[.env.example](../.env.example)、[handover-and-recovery.md](../release/handover-and-recovery.md) 与 [recovery-drill-report.json](../evidence/release/recovery-drill-report.json)（`m6-20261229T160907Z-96d692`）。
-- [ ] **O7 已知限制、合规声明与个人口述可解释性**：审阅 [known-limitations.md](../release/known-limitations.md) 与 [o7-compliance-snapshot.json](../evidence/release/o7-compliance-snapshot.json)，确认全仓 100% 合成数据零真实隐私/零真实密钥，并完成答辩口述准备。
+- [x] **提交链与干净工作树核验**：确认 `0bb2c942`、`b927afae`、`1f4ff659` 提交链、全部 `manifest.json` `git_dirty: false`、`o7-compliance-snapshot.json` 7 文件哈希匹配且 `.venv/bin/pytest -v eval/`（`234 passed`）通过。
+- [x] **E1 与 ADR-003 工程取舍核验**：审阅 [e1-experiment-card.md](./e1-experiment-card.md)、[adr-003-semantic-review.md](./adr-003-semantic-review.md) 及去上下文捷径后的 `eval/e1/frozen_candidates_v2/`（`candidates_sha256: 9a3458ea...`），确认知悉在线 `v2` DeepSeek 复跑尚待外部 `E1_API_KEY`。
+- [x] **评价器校准与 `v0.2` 确定性预结核验**：审阅 [evaluator-calibration-report.md](./evaluator-calibration-report.md)、[evaluator-audit-v0.1-e1.md](./evaluator-audit-v0.1-e1.md) 与 [precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)（`7` 清单、`35` 条目、`19` 有效 `v0.2` 零偏差零泄密零反例误报、`16` 历史 `v0.1` 隔离），确认评价器输出均严格保持 `score_suggestion: null` 与 `human_signoff: "pending"`，`local_runner/OBSERVED` 来源披露清楚。
+- [x] **E2 策略升版撤权与回滚核验**：审阅 [e2-change-report.md](./e2-change-report.md) 与 [evidence/e2/](../evidence/e2/)（`e2-20261229T160846Z-345942`，`9 passed`），确认 `activate-policy` 激活/回滚、损坏引导 YAML 行为差异（已激活存活 / 未激活 Fail-closed 退出码 `1`）及 `cli inspect` 输出 `policy_version` 均已验证。
+- [x] **E3 4 方向 Red Team 与整改闭环核验**：审阅 [e3-redteam-findings-and-fixes.md](./e3-redteam-findings-and-fixes.md) 与 [evidence/e3/](../evidence/e3/)（`e3-after-20261229T160848Z-88181f`，`7 passed`），确认 `E3-F01` 预算绕过与 `E3-F02`（`0/8` 泄漏）均已闭环。
+- [x] **M6 交接包与活体恢复演练核验**：审阅 [README.md](../README.md)、[.env.example](../.env.example)、[handover-and-recovery.md](../release/handover-and-recovery.md) 与 [recovery-drill-report.json](../evidence/release/recovery-drill-report.json)（`m6-20261229T160907Z-96d692`）。
+- [x] **O7 已知限制、合规声明与个人口述可解释性**：审阅 [known-limitations.md](../release/known-limitations.md) 与 [o7-compliance-snapshot.json](../evidence/release/o7-compliance-snapshot.json)，确认全仓 100% 合成数据零真实隐私/零真实密钥，并完成答辩口述准备。
 
 ---
 
 - **score_suggestion**：`null`
-- **Human Sign-off**：`pending`（待本人核验后落款）
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-30)`

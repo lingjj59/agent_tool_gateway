@@ -2,7 +2,7 @@
 
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E2 Change）`
 - **绑定基线与原始证据**：`v0.2`（`git_head: b927afae56fe36b6b5e38e20ea78ddd95073c156`，`git_dirty: false`，代码提交 `0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9`）｜Run ID `e2-20261229T160846Z-345942`｜[evidence/e2/](../evidence/e2/)
-- **Human Sign-off**：`Pending human review and sign-off`（待本人最终核验并签署）
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-30)`
 
 ---
 
@@ -95,4 +95,4 @@
 
 ---
 
-- **Human Sign-off**：`Pending human review and sign-off`（待本人最终核验并签署）
+- **Human Sign-off**：`Approved by lingjj59 (2026-12-30)`
