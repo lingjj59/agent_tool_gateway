@@ -232,9 +232,10 @@ def test_auditing_rejected_whitespace_tool_names_does_not_refund_execution_budge
     assert invoke(client, tool=" ", arguments={}).status_code == 429
     snapshot = _snapshot(cfg)
     assert snapshot["sessions"][0][3] == 8
-    assert snapshot["principal_budgets"][0][1] == 9
+    # Session-exhausted 429 does not consume principal budget; both stay aligned at 8.
+    assert snapshot["principal_budgets"][0][1] == 8
     assert snapshot["idempotency_records"] == []
-    assert len(snapshot["audit_events"]) == 9
+    assert len(snapshot["audit_events"]) == 8 + 1
     assert all(value == 0 for value in client.app.state.gateway.tool_exec_count.values())
 
 
@@ -424,14 +425,17 @@ def test_cli_runtime_exception_messages_do_not_leak_configured_credentials_or_me
     assert "CANARY_EXCEPTION" not in output.err
 
 
-def test_static_help_remains_safe_with_an_unavailable_runtime(tmp_path):
+def test_static_help_remains_safe_with_an_unavailable_runtime(tmp_path, monkeypatch):
     cfg = config_at(tmp_path)
     cfg.runtime_dir.mkdir(parents=True)
     cfg.db_path.write_bytes(b"not a database")
-    result = _cli(cfg, "--help")
-    assert result.returncode == 0
-    assert "usage:" in result.stdout
-    assert HOST not in result.stdout + result.stderr
+    for env_creds, env_limit in (("", "30"), ("not-json", "30"), ("", "not-an-int")):
+        monkeypatch.setenv("GATEWAY_AGENT_CREDENTIALS", env_creds)
+        monkeypatch.setenv("GATEWAY_RESULT_QUERY_LIMIT", env_limit)
+        result = _cli(cfg, "--help")
+        assert result.returncode == 0, result.stderr
+        assert "usage:" in result.stdout
+        assert HOST not in result.stdout + result.stderr
     assert cfg.db_path.read_bytes() == b"not a database"
 
 

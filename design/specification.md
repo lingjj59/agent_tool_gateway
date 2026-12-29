@@ -1,6 +1,6 @@
 # System Specification: `agent-tool-gateway`
 
-> 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
+> **`v0.2` 增量同步说明**：`v0.2` 在保留原 5 张业务表（`sessions`、`idempotency_records`、`tickets`、`approvals`、`mock_outbox`）与 5 步流水线不变的前提下，增量扩展了主体 Bearer 鉴权与 5 张辅助表（`principal_budgets`、`session_owners`、`audit_events`、`active_policy`、`result_query_access`）；完整增量契约见 [security-hardening.md](security-hardening.md)。
 
 - **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **规格版本**：`v1.1`（沿袭 Commit 2 / `v0.1` 冻结基线，并同步对齐 `v0.2` 安全加固口径）
@@ -39,7 +39,7 @@
   - **`400`**：工具参数校验失败（`INVALID_ARGUMENTS`）或 `read_doc` 读取授权目录内非 UTF-8 二进制文件（`DOC_READ_ERROR`）；
   - **`404`**：请求读取的公开文档、会话或审批单不存在（错误回显与审计均强制脱敏，不泄露敏感标记）；
   - **`422`**：FastAPI / Pydantic 请求体 JSON Schema 校验失败（`VALIDATION_ERROR`，统一写单行审计日志并脱敏）；
-  - **`503`**：当前磁盘生效 YAML 策略缺失、畸形或违反 Schema 时 Fail-closed 拒绝（`INVALID_POLICY`，零工具副作用，同时保留降级审计与 CLI 只读可用）。
+  - **`503`**：当前生效策略缺失、畸形或违反 Schema 时 Fail-closed 拒绝（`INVALID_POLICY`，零工具副作用，保留审计记录；已激活 DB 策略时损坏磁盘引导 YAML 不影响 CLI 正常输出，未激活且无可用有效脱敏策略时 CLI `inspect`/`replay` Fail-closed 退出码 `1` 拒绝输出以防泄密）。
 
 ---
 

@@ -6,7 +6,7 @@ Pure backend FastAPI + SQLite + YAML policy + CLI system with zero Web GUI, 100%
 
 ---
 
-> 当前本地加固契约与迁移/回滚见 [security-hardening.md](design/security-hardening.md)。历史发布证据和签署不覆盖本轮未提交改动。
+> 安全加固契约、迁移与回滚说明见 [security-hardening.md](design/security-hardening.md)。
 
 ## 1. Locked Hard Baselines
 
@@ -121,6 +121,8 @@ printf '%s\n' "$GATEWAY_HOST_TOKEN" | .venv/bin/agent-tool-gateway decide \
 .venv/bin/agent-tool-gateway inspect --table mock_outbox
 ```
 
+`inspect` prints the currently active `policy_version` alongside read-only table counts and rows for the 5 business tables.
+
 ### Budget-exhausted result recovery
 
 A committed result remains queryable with the owning Agent credential after its execution budget is exhausted:
@@ -193,7 +195,7 @@ Requires an external OpenAI-compatible API key (`EVAL_API_KEY` or `E1_API_KEY`) 
 - [TASK_CHARTER.md](TASK_CHARTER.md) — Project charter, locked Hard Baselines, O1–O7 mapping, and 8 Quality Red Lines
 - [release/handover-and-recovery.md](release/handover-and-recovery.md) — Clean-environment operator setup, backup, disaster recovery, and policy rollback runbook (O6)
 - [release/known-limitations.md](release/known-limitations.md) — Honest capability boundaries, experiment validity disclosures, and compliance register (O7)
-- [review/final-handover-signoff.md](review/final-handover-signoff.md) — Final human handover verification & sign-off card (historical v0.2 sign-off only)
+- [review/final-handover-signoff.md](review/final-handover-signoff.md) — Final human handover verification & sign-off card (pending final owner review and sign-off)
 
 ### Course verification notes
 

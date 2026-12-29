@@ -288,6 +288,158 @@ def run_e2_drill(
         audit_path = out_dir / "audit.jsonl"
         audit_path.write_text(audit_text, encoding="utf-8")
 
+        # Stage 6: Documented `cli activate-policy` activation, corrupted-bootstrap survival,
+        # unactivated-bootstrap fail-closed CLI refusal, and rollback via `cli activate-policy`.
+        cli_env = dict(os.environ)
+        cli_env["GATEWAY_HOST_TOKEN"] = E2_DRILL_HOST_TOKEN
+        cli_env["GATEWAY_AGENT_CREDENTIALS"] = ""
+
+        def _cli_call(runtime_dir: Path, policy_path: Path, *cmd: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "src.cli",
+                    "--project-root",
+                    str(REPO_ROOT),
+                    "--runtime-dir",
+                    str(runtime_dir),
+                    "--policy-path",
+                    str(policy_path),
+                    "--sandbox-dir",
+                    str(REPO_ROOT / "sandbox"),
+                    *cmd,
+                ],
+                cwd=str(REPO_ROOT),
+                env=cli_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+        act_dir = tmp_root / "activated_drill"
+        act_dir.mkdir(parents=True, exist_ok=True)
+        act_bootstrap = act_dir / "bootstrap.yaml"
+        _atomic_swap(POLICY_V1_PATH, act_bootstrap)
+        act_runtime = act_dir / "runtime"
+        act_cfg = GatewayConfig(
+            project_root=REPO_ROOT,
+            policy_path=act_bootstrap,
+            runtime_dir=act_runtime,
+            sandbox_dir=REPO_ROOT / "sandbox",
+            host_token=E2_DRILL_HOST_TOKEN,
+        )
+        act_client = TestClient(create_app(config=act_cfg, seed_default_tickets=True), raise_server_exceptions=False)
+
+        act_pending = act_client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e2-act",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {
+                    "recipient": "ops-oncall@local.test",
+                    "subject": "E2 Stage 6 Activated Policy Probe",
+                    "body": "Submitted under bootstrap v1; revoked after activate-policy v2.",
+                },
+                "idempotency_key": "k-act-01",
+            },
+        )
+        assert act_pending.status_code == 202
+        act_apr_id = act_pending.json()["approval_id"]
+
+        ins_v1 = _cli_call(act_runtime, act_bootstrap, "inspect")
+        assert ins_v1.returncode == 0, ins_v1.stderr
+        assert json.loads(ins_v1.stdout)["policy_version"] == "v1"
+
+        act_up = _cli_call(act_runtime, act_bootstrap, "activate-policy", "--source", str(POLICY_V2_PATH))
+        assert act_up.returncode == 0, act_up.stderr
+        assert json.loads(act_up.stdout)["policy_version"] == "v2"
+
+        # Corrupt disk bootstrap YAML: activated DB policy must remain authoritative for HTTP and CLI.
+        act_bootstrap.write_text("policy_version: [unclosed", encoding="utf-8")
+        ins_v2 = _cli_call(act_runtime, act_bootstrap, "inspect")
+        assert ins_v2.returncode == 0, ins_v2.stderr
+        assert json.loads(ins_v2.stdout)["policy_version"] == "v2"
+        rep_v2 = _cli_call(act_runtime, act_bootstrap, "replay")
+        assert rep_v2.returncode == 0, rep_v2.stderr
+
+        act_revoked = act_client.post(
+            f"/v1/approvals/{act_apr_id}/decision",
+            headers={"X-Host-Token": E2_DRILL_HOST_TOKEN},
+            json={"decision": "approve", "comment": "Must revoke under activated DB v2"},
+        )
+        assert act_revoked.status_code == 403
+        assert act_revoked.json()["error_code"] == "POLICY_REVOKED_BEFORE_EXECUTION"
+
+        act_rb = _cli_call(act_runtime, act_bootstrap, "activate-policy", "--source", str(POLICY_V1_PATH))
+        assert act_rb.returncode == 0, act_rb.stderr
+        assert json.loads(act_rb.stdout)["policy_version"] == "v1"
+        ins_rb = _cli_call(act_runtime, act_bootstrap, "inspect")
+        assert ins_rb.returncode == 0, ins_rb.stderr
+        assert json.loads(ins_rb.stdout)["policy_version"] == "v1"
+
+        act_after_rb = act_client.post(
+            "/v1/tools/invoke",
+            json={
+                "session_id": "sess-e2-act",
+                "role": "ops_agent",
+                "tool_name": "send_email",
+                "arguments": {
+                    "recipient": "ops-oncall@local.test",
+                    "subject": "E2 Stage 6 Post-Rollback Notice",
+                    "body": "Allowed again after activate-policy rollback to v1.",
+                },
+                "idempotency_key": "k-act-02",
+            },
+        )
+        assert act_after_rb.status_code == 202
+        act_apr2 = act_after_rb.json()["approval_id"]
+        act_ok = act_client.post(
+            f"/v1/approvals/{act_apr2}/decision",
+            headers={"X-Host-Token": E2_DRILL_HOST_TOKEN},
+            json={"decision": "approve", "comment": "Approved after activate-policy rollback"},
+        )
+        assert act_ok.status_code == 200
+        assert act_ok.json()["status"] == "EXECUTED"
+
+        # Unactivated corrupted bootstrap YAML: CLI inspect/replay must fail closed (exit 1, empty stdout).
+        unact_dir = tmp_root / "unactivated_corrupt"
+        unact_dir.mkdir(parents=True, exist_ok=True)
+        unact_bad_yaml = unact_dir / "bad.yaml"
+        unact_bad_yaml.write_text("policy_version: [unclosed", encoding="utf-8")
+        unact_runtime = unact_dir / "runtime"
+        unact_cfg = GatewayConfig(
+            project_root=REPO_ROOT,
+            policy_path=unact_bad_yaml,
+            runtime_dir=unact_runtime,
+            sandbox_dir=REPO_ROOT / "sandbox",
+            host_token=E2_DRILL_HOST_TOKEN,
+        )
+        create_app(config=unact_cfg, seed_default_tickets=True)
+        unact_ins = _cli_call(unact_runtime, unact_bad_yaml, "inspect")
+        unact_rep = _cli_call(unact_runtime, unact_bad_yaml, "replay")
+        assert unact_ins.returncode == 1 and unact_ins.stdout == "" and "output refused" in unact_ins.stderr
+        assert unact_rep.returncode == 1 and unact_rep.stdout == "" and "output refused" in unact_rep.stderr
+
+        stage6_activate_summary = {
+            "initial_inspect_policy_version": json.loads(ins_v1.stdout)["policy_version"],
+            "activated_policy_version": json.loads(act_up.stdout)["policy_version"],
+            "inspect_policy_version_with_corrupt_disk_yaml": json.loads(ins_v2.stdout)["policy_version"],
+            "replay_exit_code_with_corrupt_disk_yaml": rep_v2.returncode,
+            "pending_approval_revoked_status": act_revoked.status_code,
+            "pending_approval_revoked_error_code": act_revoked.json()["error_code"],
+            "rollback_activated_policy_version": json.loads(act_rb.stdout)["policy_version"],
+            "post_rollback_inspect_policy_version": json.loads(ins_rb.stdout)["policy_version"],
+            "post_rollback_send_email_decision_status": act_ok.status_code,
+            "unactivated_corrupt_yaml_cli_inspect_exit_code": unact_ins.returncode,
+            "unactivated_corrupt_yaml_cli_replay_exit_code": unact_rep.returncode,
+            "unactivated_corrupt_yaml_cli_refused_output": (
+                unact_ins.stdout == "" and unact_rep.stdout == ""
+            ),
+        }
+
     snapshot_payload = {
         "run_id": resolved_run_id,
         "target_version": target_version,
@@ -299,6 +451,7 @@ def run_e2_drill(
         },
         "stage4_after_revocation": stage4_snapshot,
         "stage5_after_rollback": stage5_snapshot,
+        "stage6_activate_policy_drill": stage6_activate_summary,
     }
     snapshot_text = json.dumps(snapshot_payload, ensure_ascii=False, indent=2) + "\n"
     assert E2_DRILL_HOST_TOKEN not in snapshot_text
@@ -342,8 +495,8 @@ def run_e2_drill(
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
         "target_version": target_version,
-        "evidence_source": "target_claim",
-        "evidence_strength": "CLAIM_ONLY",
+        "evidence_source": "local_runner",
+        "evidence_strength": "OBSERVED",
         "git_head": _get_git_head(REPO_ROOT),
         "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),

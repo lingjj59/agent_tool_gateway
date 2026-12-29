@@ -573,9 +573,19 @@ def test_e2_drill_runner_smoke(tmp_path: Path) -> None:
     res = run_e2_drill(output_dir=out_dir, run_id="e2-pytest-smoke", run_pytest=False)
     manifest = res["manifest"]
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "target_claim"
-    assert manifest["evidence_strength"] == "CLAIM_ONLY"
+    assert manifest["evidence_source"] == "local_runner"
+    assert manifest["evidence_strength"] == "OBSERVED"
     assert isinstance(manifest["git_dirty"], bool)
+    stage6 = res["snapshot"]["stage6_activate_policy_drill"]
+    assert stage6["initial_inspect_policy_version"] == "v1"
+    assert stage6["activated_policy_version"] == "v2"
+    assert stage6["inspect_policy_version_with_corrupt_disk_yaml"] == "v2"
+    assert stage6["replay_exit_code_with_corrupt_disk_yaml"] == 0
+    assert stage6["pending_approval_revoked_status"] == 403
+    assert stage6["rollback_activated_policy_version"] == "v1"
+    assert stage6["post_rollback_inspect_policy_version"] == "v1"
+    assert stage6["unactivated_corrupt_yaml_cli_inspect_exit_code"] == 1
+    assert stage6["unactivated_corrupt_yaml_cli_replay_exit_code"] == 1
     for fname in ("audit.jsonl", "policy-diff.patch", "sqlite-snapshot.json", "manifest.json"):
         raw = (out_dir / fname).read_text(encoding="utf-8")
         assert "/Users/" not in raw

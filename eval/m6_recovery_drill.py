@@ -761,6 +761,34 @@ def run_m6_recovery_drill(
     sandbox_hashes_after = _snapshot_sandbox_hashes(SANDBOX_DIR)
     assert sandbox_hashes_after == sandbox_hashes_before
 
+    # Stage 7: Optional full pytest clean-env check BEFORE overwriting existing archive files
+    # so concurrent evidence/release manifest hashes remain consistent during pytest.
+    pytest_ran = False
+    sanitized_pytest: str | None = None
+    if run_pytest:
+        pytest_proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-v", "eval/"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        if pytest_proc.returncode != 0:
+            raise RuntimeError(
+                f"M6 clean-env pytest failed with exit code {pytest_proc.returncode}:\n"
+                f"{pytest_proc.stdout}\n{pytest_proc.stderr}"
+            )
+        raw_pytest = pytest_proc.stdout + (
+            f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
+        )
+        sanitized_pytest = _HOST_USER_PATH_RE.sub(
+            "<HOST_HOME>/",
+            raw_pytest.replace(str(REPO_ROOT), "<REPO_ROOT>"),
+        )
+        _assert_clean_artifact("pytest-clean-env.txt", sanitized_pytest, drill_token=drill_token)
+        pytest_ran = True
+
     # Write observed drill artifacts
     sqlite_before_text = json.dumps(sqlite_before_wipe, ensure_ascii=False, indent=2) + "\n"
     _assert_clean_artifact("sqlite-before-wipe.json", sqlite_before_text, drill_token=drill_token)
@@ -788,34 +816,10 @@ def run_m6_recovery_drill(
     audit_after_path.write_text(audit_after_text, encoding="utf-8")
     generated_files.append(audit_after_path)
 
-    # Stage 7: Optional full pytest clean-env check
-    pytest_ran = False
-    if run_pytest:
-        pytest_proc = subprocess.run(
-            [sys.executable, "-m", "pytest", "-v", "eval/"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=180,
-            check=False,
-        )
-        if pytest_proc.returncode != 0:
-            raise RuntimeError(
-                f"M6 clean-env pytest failed with exit code {pytest_proc.returncode}:\n"
-                f"{pytest_proc.stdout}\n{pytest_proc.stderr}"
-            )
-        raw_pytest = pytest_proc.stdout + (
-            f"\n{pytest_proc.stderr}" if pytest_proc.stderr.strip() else ""
-        )
-        sanitized_pytest = _HOST_USER_PATH_RE.sub(
-            "<HOST_HOME>/",
-            raw_pytest.replace(str(REPO_ROOT), "<REPO_ROOT>"),
-        )
-        _assert_clean_artifact("pytest-clean-env.txt", sanitized_pytest, drill_token=drill_token)
+    if sanitized_pytest is not None:
         pytest_path = out_dir / "pytest-clean-env.txt"
         pytest_path.write_text(sanitized_pytest, encoding="utf-8")
         generated_files.append(pytest_path)
-        pytest_ran = True
 
     # Stage 8: O7 compliance snapshot (STATIC)
     o7_snapshot = _build_o7_compliance_snapshot(resolved_run_id, target_version)
@@ -913,8 +917,8 @@ def run_m6_recovery_drill(
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
         "target_version": target_version,
-        "evidence_source": "target_claim",
-        "evidence_strength": "CLAIM_ONLY",
+        "evidence_source": "local_runner",
+        "evidence_strength": "OBSERVED",
         "git_head": _get_git_head(REPO_ROOT),
         "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),

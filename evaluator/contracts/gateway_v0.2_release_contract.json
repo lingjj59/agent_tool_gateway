@@ -77,7 +77,7 @@
     {
       "req_id": "E2-O5-01",
       "level": "O5",
-      "description": "Reproducible E2 policy upgrade revocation drill verifies live v1->v2 enforcement, 403 POLICY_REVOKED_BEFORE_EXECUTION on pending approvals, structured 503 INVALID_POLICY fail-closed outage with audit & CLI survival, byte-immutable historical audit prefix, and clean rollback.",
+      "description": "Reproducible E2 policy upgrade revocation drill verifies live v1->v2 activation and enforcement (including CLI activate-policy and active policy_version inspection), 403 POLICY_REVOKED_BEFORE_EXECUTION on pending approvals, structured 503 INVALID_POLICY fail-closed outage (with corrupted bootstrap YAML failing closed in CLI inspect/replay when no DB policy is active, while an activated DB policy stays readable even when disk YAML is corrupted), byte-immutable historical audit prefix, and clean rollback.",
       "applicable": true,
       "na_reason": null,
       "required_min_strength": "OBSERVED"

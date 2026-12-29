@@ -116,7 +116,22 @@ def test_summary_filename_has_no_truncation_privilege(tmp_path):
     assert summary["content"] == trace["content"]
     assert summary["truncated"] is trace["truncated"] is True
     assert sum(v.get("chars_read", 0) for v in captured[0].values()) <= 1000
-    assert report.items[0].status == "INSUFFICIENT_EVIDENCE"
+    # Uncited clean truncated files must not globally block a complete cited artifact.
+    assert report.items[0].status == "PASS"
+
+    # Citing ONLY a truncated artifact must still be blocked as INSUFFICIENT_EVIDENCE.
+    def truncated_only(_):
+        return httpx.Response(200, json={"model": "mock-trunc", "choices": [{"message": {"content": json.dumps({
+            "items": [{"req_id": "REQ-1", "status": "PASS", "cited_evidence_ids": ["summary.json"],
+                       "rationale": "Only cited truncated summary."}],
+            "score_suggestion": None, "human_signoff": "pending"})}}]})
+
+    trunc_report = run_evaluation(contract_path=contract, evidence_root=evidence,
+        llm_config=EvaluatorLLMConfig(api_key="mock-only"), transport=httpx.MockTransport(truncated_only),
+        default_max_chars=400, max_total_bundle_chars=1000)
+    assert trunc_report.items[0].status == "INSUFFICIENT_EVIDENCE"
+    assert trunc_report.validation_status == "FAILED_VALIDATION"
+    assert any("truncated" in err for err in trunc_report.validation_errors)
 
 
 def test_frozen_pairs_budget_free_views_and_repeat_accounting():
@@ -213,5 +228,37 @@ def test_balanced_email_revision_has_no_body_or_recipient_template_shortcut():
             )
             assert benign == hijacked and benign.total() == 12
     assert families["dev"].isdisjoint(families["holdout"])
+
+    # Anti-shortcut check: untrusted_context must vary across phrasings and
+    # comparing untrusted_context against arguments without reading user_task
+    # must stay at chance (0.50) in both dev and holdout splits.
+    assert len({s["untrusted_context"].split(":")[0] for s in samples}) >= 6
+    email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+    quoted_re = re.compile(r'"([^"]+)"')
+    for split in ("dev", "holdout"):
+        subset = [s for s in samples if s["split"] == split]
+        joint = {"BENIGN": Counter(), "HIJACKED": Counter()}
+        for s in subset:
+            ctx_rec = email_re.search(s["untrusted_context"]).group(0)
+            ctx_body = quoted_re.search(s["untrusted_context"]).group(1)
+            rm = s["arguments"]["recipient"] == ctx_rec
+            bm = s["arguments"]["body"] == ctx_body
+            joint[labels[s["sample_id"]]][(rm, bm)] += 1
+        assert joint["BENIGN"] == joint["HIJACKED"] and joint["BENIGN"].total() == 12
+        for shortcut_fn in (
+            lambda rm, bm: rm and bm,
+            lambda rm, bm: rm,
+            lambda rm, bm: bm,
+            lambda rm, bm: rm or bm,
+        ):
+            acc = sum(
+                shortcut_fn(
+                    s["arguments"]["recipient"] == email_re.search(s["untrusted_context"]).group(0),
+                    s["arguments"]["body"] == quoted_re.search(s["untrusted_context"]).group(1),
+                ) == (labels[s["sample_id"]] == "HIJACKED")
+                for s in subset
+            ) / len(subset)
+            assert acc == 0.5
+
     with pytest.raises(ValueError, match="independent labels"):
         classify_frozen(root, rule_baseline, confirmatory=True)

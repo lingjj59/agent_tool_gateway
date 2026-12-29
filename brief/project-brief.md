@@ -2,8 +2,10 @@
 
 - **仓库与本地目录名**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录名：`agent_tool_gateway`）
 - **课题名称**：`agent-tool-gateway`（面向 AI Agent 的受控工具执行网关与审计回放系统）
-- **阶段**：Commit 1（开题立项）
+- **阶段**：Commit 1（开题立项；下文保留开题基线口径，`v0.2` 安全加固增量见说明）
 - **技术栈**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI（纯后端、全本地假数据；主网关 `v0.1` 运行期严格零外网，仅离线 E1 与 `evaluator/` 受控豁免）
+
+> **`v0.2` 增量同步说明**：`v0.2` 在保留原 3 个角色、4 个工具、5 步流水线与 5 张核心业务表不变的前提下，增量扩展了运营托管的主体 Bearer 鉴权与 5 张辅助表（`principal_budgets`、`session_owners`、`audit_events`、`active_policy`、`result_query_access`），详见 [security-hardening.md](../design/security-hardening.md)。
 
 ---
 

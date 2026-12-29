@@ -18,7 +18,7 @@ import httpx
 
 from src.approvals import ApprovalDecisionRequest
 from src.audit import DEFAULT_CANARY_PATTERN, sanitize_value, truncate_audit_log, try_export_committed_events
-from src.config import DEFAULT_PROJECT_ROOT, GatewayConfig
+from src.config import DEFAULT_PROJECT_ROOT, GatewayConfig, parse_agent_credentials_env
 from src.db import SCHEMA_TABLES, get_connection, init_db, transaction
 from src.gateway import GatewayService
 from src.policy import PolicyValidationError, load_current_policy, load_policy, activate_policy
@@ -40,7 +40,7 @@ def _configured_secrets(cfg: GatewayConfig | None) -> tuple[str, ...]:
     credentials = cfg.agent_credentials if cfg is not None else None
     if cfg is None:
         try:
-            credentials = json.loads(os.environ.get("GATEWAY_AGENT_CREDENTIALS", "{}"))
+            credentials = parse_agent_credentials_env()
         except ValueError:
             credentials = None
     keys = credentials.keys() if isinstance(credentials, dict) else ()
@@ -81,16 +81,18 @@ def _load_redaction_settings(
 def _write_output(cfg, payload: Any, *, kind="json", prior_settings=None) -> bool:
     """The only terminal output boundary: sanitize the complete object exactly once."""
     try:
-        if cfg is None:
+        if cfg is None and kind != "help":
             raise RedactionSettingsError("configuration unavailable")
         try:
+            if cfg is None:
+                raise RedactionSettingsError("configuration unavailable")
             compiled, secrets, placeholder = _load_redaction_settings(cfg)
         except RedactionSettingsError:
             if kind != "help":
                 raise
             # argparse exit-0 help contains only the program's static schema, never
-            # input values or business records. Keep repair/help usable with a broken
-            # runtime; configured credential literals are still protected.
+            # input values or business records. Keep repair/help usable under any
+            # broken env/runtime; parseable configured credential literals are still protected.
             compiled = (re.compile(DEFAULT_CANARY_PATTERN),)
             secrets = _configured_secrets(cfg)
             placeholder = "[REDACTED]"
@@ -269,10 +271,12 @@ def _cmd_inspect(cfg: GatewayConfig, args: argparse.Namespace) -> tuple[int, dic
     finally:
         conn.close()
 
+    active_policy_version = load_current_policy(cfg).policy_version
     return 0, (
         {
             "command": "inspect",
             "db_path": str(cfg.db_path),
+            "policy_version": active_policy_version,
             "session_id": args.session_id,
             "approval_id": args.approval_id,
             "table_counts": table_counts,

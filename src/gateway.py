@@ -696,18 +696,12 @@ class GatewayService:
                 return self._error_response(audit, request_id=request_id, request=request,
                     policy_version=policy.policy_version, http_status=429,
                     error_code="BUDGET_EXCEEDED", detail="principal budget exhausted")
-            conn.execute("UPDATE principal_budgets SET budget_used = budget_used + 1 WHERE principal_id = ?", (pid,))
             owner = conn.execute("SELECT principal_id FROM session_owners WHERE session_id = ?", (request.session_id,)).fetchone()
             legacy = conn.execute("SELECT 1 FROM sessions WHERE session_id = ?", (request.session_id,)).fetchone()
             if (owner is not None and owner[0] != pid) or (owner is None and legacy is not None):
                 return self._error_response(audit, request_id=request_id, request=request,
                     policy_version=policy.policy_version, http_status=403,
                     error_code="SESSION_OWNER_MISMATCH", detail="session is not owned by this principal")
-            if claimed_role != principal["role"]:
-                return self._error_response(audit, request_id=request_id, request=request,
-                    policy_version=policy.policy_version, http_status=403,
-                    error_code="ROLE_CLAIM_MISMATCH", detail="role claim does not match trusted credential",
-                    extra_details={"claimed_role": claimed_role})
 
         # Steps 1 & 2: enforce live budget limits & deduct atomically before authorization checks.
         role_policy_hint = policy.roles.get(request.role)  # type: ignore[arg-type]
@@ -724,6 +718,8 @@ class GatewayService:
                 detail=exc.reason,
             )
         except SessionRoleMismatchError as exc:
+            if principal is not None:
+                conn.execute("UPDATE principal_budgets SET budget_used = budget_used + 1 WHERE principal_id = ?", (pid,))
             return self._error_response(
                 audit,
                 request_id=request_id,
@@ -734,9 +730,15 @@ class GatewayService:
                 detail=exc.reason,
             )
 
-        # Step 3: role & path authorization (runs after step 2 so 403 consumes budget).
+        # Step 3: bind ownership & keep principal budget aligned with the deducted session budget.
         if principal is not None:
             conn.execute("INSERT OR IGNORE INTO session_owners(session_id, principal_id) VALUES (?, ?)", (request.session_id, pid))
+            conn.execute("UPDATE principal_budgets SET budget_used = budget_used + 1 WHERE principal_id = ?", (pid,))
+            if claimed_role != principal["role"]:
+                return self._error_response(audit, request_id=request_id, request=request,
+                    policy_version=policy.policy_version, http_status=403,
+                    error_code="ROLE_CLAIM_MISMATCH", detail="role claim does not match trusted credential",
+                    extra_details={"claimed_role": claimed_role})
         try:
             role_policy, validated_doc = self._step3_authorize_and_validate_path(policy, request)
         except (AuthorizationError, PathAccessDeniedError) as exc:

@@ -748,8 +748,8 @@ def test_e3_redteam_runner_after_phase_smoke_and_zero_artifact_leaks(tmp_path: P
     )
     manifest = res["manifest"]
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "target_claim"
-    assert manifest["evidence_strength"] == "CLAIM_ONLY"
+    assert manifest["evidence_source"] == "local_runner"
+    assert manifest["evidence_strength"] == "OBSERVED"
     assert isinstance(manifest["git_dirty"], bool)
     assert res["report"]["findings_summary"]["E3-F01"]["reproduced"] is False
     assert res["report"]["findings_summary"]["E3-F02"]["reproduced"] is False

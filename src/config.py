@@ -15,6 +15,14 @@ DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LEGACY_WEAK_HOST_TOKEN = "local-dev-host-token"
 
 
+def parse_agent_credentials_env(raw: str | None = None) -> dict[str, dict]:
+    """Parse GATEWAY_AGENT_CREDENTIALS, treating unset or blank values as {}."""
+    text = os.environ.get("GATEWAY_AGENT_CREDENTIALS", "") if raw is None else raw
+    if not text.strip():
+        return {}
+    return json.loads(text)
+
+
 def _resolve_env_path(env_var: str, root: Path) -> Path | None:
     raw = os.environ.get(env_var, "").strip()
     if not raw:
@@ -38,7 +46,7 @@ class GatewayConfig:
     )
     # Operator-managed mapping: credential -> {principal_id, role, budget_limit}.
     agent_credentials: dict[str, dict] = field(
-        default_factory=lambda: json.loads(os.environ.get("GATEWAY_AGENT_CREDENTIALS", "{}"))
+        default_factory=parse_agent_credentials_env
     )
     result_query_limit: int = field(
         default_factory=lambda: int(os.environ.get("GATEWAY_RESULT_QUERY_LIMIT", "30"))

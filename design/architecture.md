@@ -1,6 +1,6 @@
 # System Architecture & ADRs: `agent-tool-gateway`
 
-> 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
+> **`v0.2` 增量同步说明**：`v0.2` 在保留原 5 张业务表与 5 步流水线不变的前提下，增量扩展了主体 Bearer 鉴权、数据库权威激活策略（`active_policy`）、事务事件账本（`audit_events`）与结果查询限流（`result_query_access`），共 5 张业务表 + 5 张辅助表（另含 `principal_budgets`、`session_owners`）；完整增量契约见 [security-hardening.md](security-hardening.md)。
 
 - **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **设计依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)

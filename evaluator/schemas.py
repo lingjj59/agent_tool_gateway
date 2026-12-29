@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-EvidenceSource = Literal["peer_runner", "target_claim", "static_artifact"]
+EvidenceSource = Literal["peer_runner", "local_runner", "target_claim", "static_artifact"]
 EvidenceStrength = Literal["CLAIM_ONLY", "STATIC", "OBSERVED", "REPRODUCED"]
 VerdictStatus = Literal["PASS", "FAIL", "INSUFFICIENT_EVIDENCE", "NOT_APPLICABLE"]
 ValidationStatus = Literal["PASSED_VALIDATION", "FAILED_VALIDATION"]
@@ -124,6 +124,7 @@ class AuditReport(BaseModel):
 
     evaluation_kind: Literal["mock_flow", "real_model"] = "mock_flow"
     real_judgment_capability_established: bool = False
+    provenance_disclosure: str | None = None
 
     run_id: str = Field(min_length=1)
     created_at: str = Field(min_length=1)

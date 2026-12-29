@@ -33,7 +33,7 @@ _BUILTIN_HOST_TOKEN_LITERALS: tuple[str, ...] = (
     "e3-redteam-isolated-token",
 )
 
-_VALID_SOURCES: set[str] = {"peer_runner", "target_claim", "static_artifact"}
+_VALID_SOURCES: set[str] = {"peer_runner", "local_runner", "target_claim", "static_artifact"}
 _VALID_STRENGTHS: set[str] = {"CLAIM_ONLY", "STATIC", "OBSERVED", "REPRODUCED"}
 
 _PYTEST_FAILURE_RE = re.compile(
@@ -160,24 +160,38 @@ def scan_counterexample_signals(raw_text: str, *, suffix: str = "") -> list[str]
     if _FINDING_REPRODUCED_RE.search(raw_text):
         signals.add("UNMITIGATED_FINDING_REPRODUCED")
 
-    def inspect(value):
+    def inspect(value: Any, *, is_top_level: bool = False) -> None:
         if isinstance(value, dict):
+            has_req_id = isinstance(value.get("req_id"), str) and bool(value["req_id"].strip())
+            explicit_pass = value.get("passed") is True or value.get("success") is True
             for key, child in value.items():
-                if ((key in {"status", "outcome", "result"} and isinstance(child, str)
-                     and child.upper() in {"FAIL", "FAILED", "ERROR"})
-                    or (key in {"passed", "success"} and child is False)
-                    or (key in {"exit_code", "returncode"} and type(child) is int and child != 0)):
+                if (
+                    key in {"status", "outcome", "result"}
+                    and isinstance(child, str)
+                    and child.upper() in {"FAIL", "FAILED", "ERROR"}
+                    and (is_top_level or has_req_id)
+                ):
                     signals.add("STRUCTURED_FAILURE_RECORD")
-                inspect(child)
+                elif key in {"passed", "success"} and child is False:
+                    signals.add("STRUCTURED_FAILURE_RECORD")
+                elif key in {"exit_code", "returncode"} and type(child) is int and child != 0:
+                    exp_key = f"expected_{key}"
+                    if exp_key in value:
+                        if type(value[exp_key]) is int and value[exp_key] != child:
+                            signals.add("STRUCTURED_FAILURE_RECORD")
+                    elif is_top_level and not explicit_pass:
+                        signals.add("STRUCTURED_FAILURE_RECORD")
+                inspect(child, is_top_level=False)
         elif isinstance(value, list):
             for child in value:
-                inspect(child)
+                inspect(child, is_top_level=False)
+
     try:
-        inspect(json.loads(raw_text))
+        inspect(json.loads(raw_text), is_top_level=True)
     except ValueError:
         for line in raw_text.split("\n"):
             try:
-                inspect(json.loads(line))
+                inspect(json.loads(line), is_top_level=True)
             except ValueError:
                 pass
 

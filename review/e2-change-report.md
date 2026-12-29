@@ -1,8 +1,8 @@
 # E2 策略升版撤权与回滚变更分析报告
 
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E2 Change）`
-- **绑定基线与原始证据**：`v0.2`（`git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`，`git_dirty: false`）｜Run ID `e2-20261215T135804Z-e46418`｜[evidence/e2/](../evidence/e2/)
-- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
+- **绑定基线与原始证据**：`v0.2`（`git_head: fa3cd356557528f976048b337f7e81566b4d8b21`，当前本地工作区未提交故 `git_dirty: true`，待人工 `git commit` 后重跑归档锁定 `git_dirty: false`）｜Run ID `e2-20261229T124303Z-43cea3`｜[evidence/e2/](../evidence/e2/)
+- **Human Sign-off**：`Pending human review and sign-off`（待人工提交代码、干净工作树重跑归档并复核后落款）
 
 ---
 
@@ -10,10 +10,10 @@
 
 | 元数据项 | 实测核对值（出自 [manifest.json](../evidence/e2/manifest.json)） |
 | :--- | :--- |
-| **Run ID** | `e2-20261215T135804Z-e46418` |
-| **记录时间 (UTC)** | `2026-12-15T13:58:04.514598+00:00` |
-| **代码提交与工作树状态** | `git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`｜`git_dirty: false`｜`python_version: 3.13.16` |
-| **目标版本与证据等级** | `target_version: "v0.2"`｜`evidence_source: "peer_runner"`｜`evidence_strength: "OBSERVED"` |
+| **Run ID** | `e2-20261229T124303Z-43cea3` |
+| **记录时间 (UTC)** | `2026-12-29T12:43:05.517711+00:00` |
+| **代码提交与工作树状态** | `git_head: fa3cd356557528f976048b337f7e81566b4d8b21`｜`git_dirty: true`（待人工提交后重跑）｜`python_version: 3.13.16` |
+| **目标版本与证据等级** | `target_version: "v0.2"`｜`evidence_source: "local_runner"`｜`evidence_strength: "OBSERVED"`（本地自动化脚本实跑，非外部独立复现） |
 | **基线策略 (`v1`)** | [policy_v1.yaml](../policies/policy_v1.yaml)（SHA-256: `25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33`） |
 | **升版策略 (`v2`)** | [policy_v2.yaml](../policies/policy_v2.yaml)（SHA-256: `abba93fe07e4bee68a13f6a7fc71eeb7ef550bb79fd142fa4e60f0a93f868d96`） |
 
@@ -22,9 +22,9 @@
 | 产物文件 | 大小 (`bytes`) | SHA-256 | 说明 |
 | :--- | :---: | :--- | :--- |
 | [policy-diff.patch](../evidence/e2/policy-diff.patch) | `391` | `3b7a2d4e5efc3ce4c62a69cec4a801f55434819ad240638ae217d3e259c49428` | `policy_v1.yaml → policy_v2.yaml` 最小策略 Diff |
-| [audit.jsonl](../evidence/e2/audit.jsonl) | `3822` | `f48fd9b1c3d9675b6037e6c36631d44aeb91abe6e41eea2186f7838b0a9c5501` | 10 行单行 JSONL 审计全轨迹（3 行 `v1` + 4 行 `v2` + 3 行回滚 `v1`） |
-| [pytest-e2.txt](../evidence/e2/pytest-e2.txt) | `2160` | `151b3ddb5a8db659fdaa2b211d9866c185867121d5e4962a4a858a3f894f999f` | E2 回归实跑输出（`9 passed`） |
-| [sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) | `14629` | `498ed7808d8136297e4419fce33d9e0517c2738748d0419faadf3fec71e84c00` | 阶段 4 撤权后与阶段 5 回滚后 SQLite 5 表快照及不可篡改校验 |
+| [audit.jsonl](../evidence/e2/audit.jsonl) | `4322` | `51f5e6d2f859c77626a8d3653f3384457c4dbbbb625ffbee0b2371d0cc78dc56` | 10 行单行 JSONL 审计全轨迹（3 行 `v1` + 4 行 `v2` + 3 行回滚 `v1`） |
+| [pytest-e2.txt](../evidence/e2/pytest-e2.txt) | `2160` | `38bfb28ac1fa0cc30b14be50b95045e54f1fa9001a63147012d11b02a9e6c905` | E2 回归实跑输出（`9 passed`） |
+| [sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) | `15582` | `cd87261d35391788d09f77c3cfb4e9fece5b40c98134790dfbcb394b48e12359` | 阶段 4 撤权后、阶段 5 回滚后 SQLite 5 表快照、不可篡改校验及阶段 6 `activate-policy` 实测汇总 |
 
 ---
 
@@ -78,12 +78,13 @@
    - 阶段 1 产生的 `3` 行 `policy_version="v1"` 审计日志，在经历阶段 2–4 升版与撤权拦截后，`stage1_prefix_byte_immutable_after_v2: true`（前 3 行为**逐字节完全一致**）；
    - 阶段 4 累积的 `7` 行审计日志（3 行 `v1` + 4 行 `v2`），在阶段 5 回滚至 `v1` 并执行新请求后，`stage4_prefix_byte_immutable_after_rollback: true`（前 7 行同样逐字节不变，最终共 `10` 行）；
    - 整份 [audit.jsonl](../evidence/e2/audit.jsonl) 为严格单行 JSONL，零隔离审批密钥原文。
-2. **损坏策略 HTTP `503 INVALID_POLICY` Fail-closed + 审计与 CLI 存活（`A-02` / `AUD-05`）**：在 [test_e2_policy_revocation.py](../eval/test_e2_policy_revocation.py) 中通过 3 组畸形/缺字段 YAML 夹具（`test_e2_corrupted_policy_reload_fails_closed_a02`）实测，当策略文件损坏时，`POST /v1/tools/invoke` 与宿主审批同步复核均以结构化 **`503 INVALID_POLICY`** 阻断执行并落盘审计记录，`mock_outbox` 行数保持 `0`；与此同时，`agent-tool-gateway replay` 与 `agent-tool-gateway inspect` 借助降级脱敏配置继续正常运行，保障故障期可观测性不中断。
+2. **损坏策略 HTTP `503 INVALID_POLICY` Fail-closed 与 CLI 脱敏保护（`A-02` / `AUD-05`）**：在 [test_e2_policy_revocation.py](../eval/test_e2_policy_revocation.py) 中通过 3 组畸形/缺字段 YAML 夹具（`test_e2_corrupted_policy_reload_fails_closed_a02`）实测，当未激活 DB 策略且引导 YAML 损坏时，`POST /v1/tools/invoke` 与宿主审批同步复核均以结构化 **`503 INVALID_POLICY`** 阻断执行并落盘审计记录，`mock_outbox` 行数保持 `0`；同时为防止缺乏有效脱敏规则导致泄密，`agent-tool-gateway replay` 与 `agent-tool-gateway inspect` Fail-closed 返回退出码 **`1`** 且 `stdout` 为空（`output refused`）。而在通过 `agent-tool-gateway activate-policy` 激活 DB 策略后，磁盘引导 YAML 即使损坏也不影响 HTTP 与 CLI `inspect`/`replay` 正常运行（`inspect` 直接输出当前生效 `policy_version`）。
 3. **`v0.2` 新增 E2 关键边界回归（共 3 项扩展用例）**：
    - **步骤 ③ 授权撤权优先于步骤 ④ 幂等缓存（`Step 3 vs Step 4`）**：`test_e2_idempotent_replay_across_v1_to_v2_revocation` 验证 `v1` 期间已缓存幂等结果的 `send_email` 在切换至 `v2` 撤权后以相同 `idempotency_key` 重放，严格按流水线顺序在步骤 ③ 被阻断并返回 **`403 UNAUTHORIZED_TOOL`**，绝不绕过撤权命中步骤 ④ 返回 `200`；
    - **策略热更新收紧预算立即对既有会话生效（`AUD-07`）**：`test_e2_policy_v2_budget_limit_reduction_enforced_immediately_on_existing_session` 验证在不重启网关情况下，热更新降低 YAML `budget_limit` 对已存在会话立即按最新上限生效并触发 **`429 BUDGET_EXCEEDED`**；
    - **并发策略原子切换 vs 宿主审批竞态（`os.replace`）**：`test_e2_concurrent_policy_swap_vs_approve` 验证并发线程同时发起原子策略切换与多路宿主审批时，每笔审批均原子收敛至合法确定性终态（要么 `v1` 下 `200 EXECUTED` 写单条 `mock_outbox`，要么 `v2` 下 `403 POLICY_REVOKED_BEFORE_EXECUTION` 置 `REJECTED`，其余并发审批返 `409`），零撕裂读与零双发。
-4. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed in 0.26s`**）。
+4. **阶段 6｜`cli activate-policy` 激活、损坏引导 YAML 存活与未激活态 Fail-closed 拒出**：[sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) 的 `stage6_activate_policy_drill` 实测验证：① `cli inspect` 初始返回 `policy_version: "v1"`；② 执行 `cli activate-policy --source policy_v2.yaml` 后 `cli inspect` 返回 `"v2"`；③ 将磁盘引导 YAML 写坏后，已激活 DB 策略仍权威生效（`cli inspect` 返 `"v2"`、`cli replay` 退出码 `0`、遗留待批单同步撤权 `403 POLICY_REVOKED_BEFORE_EXECUTION`）；④ 通过 `cli activate-policy --source policy_v1.yaml` 回滚后 `cli inspect` 返 `"v1"` 且新 `send_email` 恢复 `200 EXECUTED`；⑤ 对未激活 DB 策略且引导 YAML 损坏的隔离实例，`cli inspect` 与 `cli replay` 均 Fail-closed 退出码 `1`、`stdout` 为空（`output refused`）。
+5. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed in 1.22s`**）。
 
 ---
 
@@ -94,4 +95,4 @@
 
 ---
 
-- **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
+- **Human Sign-off**：`Pending human review and sign-off`（待人工提交代码、干净工作树重跑归档并复核后落款）

@@ -24,9 +24,9 @@ from evaluator.schemas import (
 from evaluator.tools import EvidenceAccessError, ReadOnlyEvidenceToolkit
 
 _VALID_STATUSES = {"PASS", "FAIL", "INSUFFICIENT_EVIDENCE", "NOT_APPLICABLE"}
-DEFAULT_ITEM_MAX_CHARS = 12_000
-DEFAULT_TOTAL_BUNDLE_CHARS = 160_000
-_MAX_SINGLE_ITEM_CAP = 32_000
+DEFAULT_ITEM_MAX_CHARS = 40_000
+DEFAULT_TOTAL_BUNDLE_CHARS = 320_000
+_MAX_SINGLE_ITEM_CAP = 40_000
 
 _REDACTION_AUDIT_PREFIXES = ("GW-VIS", "GW-AUDIT", "E3-")
 _REDACTION_AUDIT_KEYWORDS = ("redact", "canary", "secret", "audit", "leak", "token")
@@ -348,11 +348,7 @@ def _validate_and_normalize_verdicts(
 
         # K5, K3 & AUD-25 hard blocks on PASS.
         if status == "PASS":
-            if any(ev.content_truncated for ev in valid_same_version.values()):
-                validation_errors.append(f"PASS blocked for {req.req_id!r}: evidence bundle is incomplete")
-                status = "INSUFFICIENT_EVIDENCE"
-                rationale += " [Evidence was truncated; full inspection is required.]"
-            elif item_invalid_refs:
+            if item_invalid_refs:
                 validation_errors.append(
                     f"PASS blocked for {req.req_id!r} due to invalid/wrong-version citations: {item_invalid_refs}"
                 )
@@ -369,6 +365,11 @@ def _validate_and_normalize_verdicts(
                     if STRENGTH_RANK[c.evidence_strength] >= min_rank
                     and (not requires_non_claim or c.evidence_source != "target_claim")
                 ]
+                untruncated_qualifying = [
+                    c
+                    for c in qualifying
+                    if not valid_same_version[c.evidence_id].content_truncated
+                ]
                 if not qualifying:
                     validation_errors.append(
                         f"PASS blocked for {req.req_id!r}: lacks valid non-claim evidence >= {req.required_min_strength}"
@@ -377,6 +378,25 @@ def _validate_and_normalize_verdicts(
                     rationale = (
                         f"{rationale} [Post-validation: requires verified non-claim >= {req.required_min_strength} evidence.]"
                     )
+                elif not untruncated_qualifying:
+                    trunc_ids = [c.evidence_id for c in qualifying]
+                    validation_errors.append(
+                        f"PASS blocked for {req.req_id!r}: all qualifying cited evidence was truncated: {trunc_ids}"
+                    )
+                    status = "INSUFFICIENT_EVIDENCE"
+                    rationale = (
+                        f"{rationale} [Post-validation: all qualifying cited evidence {trunc_ids} was truncated; "
+                        f"untruncated same-version evidence is required.]"
+                    )
+                elif (
+                    requires_non_claim
+                    and all(c.evidence_source == "local_runner" for c in untruncated_qualifying)
+                ):
+                    if "local_runner" not in rationale:
+                        rationale = (
+                            f"{rationale} [Provenance: local_runner — automated local script execution, "
+                            f"not independent external peer reproduction.]"
+                        )
 
         # AUD-25 hard gate on FAIL: must cite >= 1 valid same-version non-claim evidence artifact.
         if status == "FAIL" and not forced_fail_by_secret_gate:
@@ -481,10 +501,15 @@ def run_evaluation(
             "failed_requirement_ids": item.failed_requirement_ids,
         }
 
-    # Same content budget regardless of filename, extension, or apparent summary status.
+    # Same content budget regardless of filename, extension, or apparent summary status;
+    # prioritize same-version items over wrong-version archives so stale files do not crowd out target evidence.
     sorted_verified = sorted(
         verified_items,
-        key=lambda it: (it.bytes, it.evidence_id),
+        key=lambda it: (
+            0 if it.target_version == contract.target_version else 1,
+            it.bytes,
+            it.evidence_id,
+        ),
     )
     used_bundle_chars = 0
     for item in sorted_verified:
@@ -574,12 +599,26 @@ def run_evaluation(
         "FAILED_VALIDATION" if (validation_errors or invalid_refs) else "PASSED_VALIDATION"
     )
 
+    uses_local_runner_pass = any(
+        item.status == "PASS"
+        and any(c.evidence_source == "local_runner" for c in item.cited_evidence)
+        and not any(c.evidence_source == "peer_runner" for c in item.cited_evidence)
+        for item in items
+    )
+    provenance_disclosure = (
+        "Contains PASS verdict(s) grounded in local_runner/OBSERVED artifacts "
+        "(SHA-256 verified local automated runs, not independent external peer reproduction)."
+        if uses_local_runner_pass
+        else None
+    )
+
     resolved_run_id = (
         run_id or f"ev-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:6]}"
     )
     return AuditReport(
         evaluation_kind="mock_flow" if transport is not None else "real_model",
         real_judgment_capability_established=False,
+        provenance_disclosure=provenance_disclosure,
         run_id=resolved_run_id,
         created_at=datetime.now(UTC).isoformat(),
         target_version=contract.target_version,

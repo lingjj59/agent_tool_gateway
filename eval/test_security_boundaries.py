@@ -374,3 +374,54 @@ def test_legacy_state_preserved_without_first_caller_takeover(tmp_path):
         assert conn.execute("SELECT COUNT(*) FROM session_owners WHERE session_id='legacy'").fetchone()[0] == 0
     finally:
         conn.close()
+
+
+def test_dual_layer_budget_consistency_and_empty_credentials_env(tmp_path, monkeypatch):
+    # Empty .env.example default must parse safely to {} and allow CLI reset.
+    monkeypatch.setenv("GATEWAY_AGENT_CREDENTIALS", "")
+    assert GatewayConfig().agent_credentials == {}
+
+    cfg = config_at(tmp_path)
+    good = dict(role="reader_agent", tool="query_tickets", arguments={})
+    # Fill alice's reader_agent session budget (8) via 7 valid + 1 role-claim mismatch on owned session.
+    # Both ALICE and ROTATED share principal_id="alice", so update both to keep principal identity consistent.
+    alice_cfg = replace(
+        cfg,
+        agent_credentials={
+            **cfg.agent_credentials,
+            ALICE: {"principal_id": "alice", "role": "reader_agent", "budget_limit": 20},
+            ROTATED: {"principal_id": "alice", "role": "reader_agent", "budget_limit": 20},
+        },
+    )
+    rt = tmp_path / "rt_budget"
+    client = TestClient(create_app(replace(alice_cfg, runtime_dir=rt, db_path=rt / "gateway.db", audit_log_path=rt / "audit.jsonl")))
+
+    assert invoke(client, token=ALICE, session="s-alice", key="k0", **good).status_code == 200
+    # ROLE_CLAIM_MISMATCH on owned session must charge BOTH session and principal budgets.
+    mismatch = invoke(client, token=ALICE, session="s-alice", key="k-bad-role", role="ops_agent", tool="query_tickets", arguments={})
+    assert mismatch.status_code == 403 and mismatch.json()["error_code"] == "ROLE_CLAIM_MISMATCH"
+    # SESSION_OWNER_MISMATCH must NOT charge attacker (bob) or victim (alice).
+    hijack = invoke(client, token=BOB, session="s-alice", key="k-hijack", role="ops_agent", tool="query_tickets", arguments={})
+    assert hijack.status_code == 403 and hijack.json()["error_code"] == "SESSION_OWNER_MISMATCH"
+
+    for i in range(6):
+        assert invoke(client, token=ALICE, session="s-alice", key=f"k-{i+1}", **good).status_code == 200
+    # Session is now at 8/8; repeated 429s must NOT keep draining alice's principal budget.
+    assert invoke(client, token=ALICE, session="s-alice", key="k-over-1", **good).status_code == 429
+    assert invoke(client, token=ALICE, session="s-alice", key="k-over-2", **good).status_code == 429
+
+    conn = get_connection(rt / "gateway.db", read_only=True)
+    try:
+        sess_used = conn.execute("SELECT budget_used FROM sessions WHERE session_id='s-alice'").fetchone()[0]
+        alice_used = conn.execute("SELECT budget_used FROM principal_budgets WHERE principal_id='alice'").fetchone()[0]
+        bob_row = conn.execute("SELECT budget_used FROM principal_budgets WHERE principal_id='bob'").fetchone()
+        assert sess_used == 8
+        assert alice_used == 8
+        assert (bob_row[0] if bob_row is not None else 0) == 0
+    finally:
+        conn.close()
+
+    # Empty GATEWAY_AGENT_CREDENTIALS allows CLI reset and --help cleanly.
+    from src.cli import main as cli_main
+    assert cli_main(["--help"]) == 0
+    assert cli_main(["--runtime-dir", str(tmp_path / "empty_env_rt"), "--policy-path", str(cfg.policy_path), "reset"]) == 0
