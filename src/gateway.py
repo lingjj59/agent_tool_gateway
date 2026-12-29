@@ -5,10 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+import hashlib
+import math
+import re
 import sqlite3
+import json
 import threading
 from typing import Any
 from uuid import uuid4
+from time import time as _result_query_now
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,7 +21,7 @@ from src.approvals import ApprovalDecisionRequest, ApprovalService
 from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger
 from src.auth import AuthorizationError, authorize_tool_call
 from src.config import GatewayConfig
-from src.db import get_connection, init_db, transaction
+from src.db import atomic_operation, current_connection, get_connection, init_db, on_commit, transaction
 from src.idempotency import (
     IdempotencyConflictError,
     build_replay_response,
@@ -24,7 +29,7 @@ from src.idempotency import (
     get_idempotency_record,
     save_idempotency_record,
 )
-from src.policy import GatewayPolicy, PolicyValidationError, RolePolicy, load_policy
+from src.policy import GatewayPolicy, PolicyValidationError, RolePolicy, load_current_policy
 from src.tools.email import create_pending_email_approval, validate_send_email_arguments
 from src.tools.read_doc import (
     DocNotFoundError,
@@ -82,6 +87,49 @@ class SessionRoleMismatchError(PermissionError):
         self.reason = str(self)
 
 
+class CachedResourceAuthorizationError(PermissionError):
+    """A committed result cannot be released under current resource permissions."""
+
+    def __init__(self, http_status: int, error_code: str, reason: str) -> None:
+        super().__init__(reason)
+        self.http_status = http_status
+        self.error_code = error_code
+        self.reason = reason
+
+
+def authorize_cached_resource(
+    config: GatewayConfig, policy: GatewayPolicy, record: sqlite3.Row,
+    *, read_doc_path: str | None = None,
+) -> None:
+    """Rebind a cached document to the resource authorized by the current policy.
+
+    Every cache exit calls this before presenting stored bytes. Missing or malformed
+    historical authorization data is unavailable, never an implicit authorization.
+    """
+    if record["tool_name"] != "read_doc":
+        return
+    try:
+        context = json.loads(record["authorization_json"] or "null")
+        expected = context.get("read_doc_resource_hash") if isinstance(context, dict) else None
+        if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
+            raise ValueError("missing resource hash")
+        if read_doc_path is None:
+            stored = json.loads(record["response_json"])
+            read_doc_path = stored["result"]["path"]
+        if not isinstance(read_doc_path, str) or not read_doc_path:
+            raise ValueError("missing resource path")
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
+        raise CachedResourceAuthorizationError(503, "RESULT_RESOURCE_UNVERIFIED",
+            "cached document authorization information is unavailable") from exc
+
+    public, secret = resolve_sandbox_dirs(config, policy)
+    resolved, _ = validate_read_doc_path(read_doc_path, public_dir=public, secret_dir=secret,
+        secret_dir_spec=policy.read_doc.secret_dir, sandbox_root=config.sandbox_dir)
+    if hashlib.sha256(str(resolved).encode()).hexdigest() != expected:
+        raise CachedResourceAuthorizationError(403, "PATH_ACCESS_DENIED",
+            "cached document resource differs from the currently authorized resource")
+
+
 class GatewayService:
     """Stateful gateway orchestrating policy, pipeline checks, tool execution, and audit logs."""
 
@@ -118,11 +166,12 @@ class GatewayService:
         *,
         extra_secrets: tuple[str, ...] = (),
     ) -> AuditLogger:
-        secrets = tuple(s for s in (self.config.host_token, *extra_secrets) if s)
+        secrets = tuple(s for s in (self.config.host_token, *self.config.agent_credentials, *extra_secrets) if s)
         return AuditLogger(
             self.config.audit_log_path,
+            db_path=self.config.db_path,
             secret_values=secrets,
-            redact_patterns=policy.read_doc.redact_patterns,
+            redact_patterns=(DEFAULT_CANARY_PATTERN, *policy.read_doc.redact_patterns),
             placeholder=policy.read_doc.redacted_placeholder,
         )
 
@@ -131,9 +180,10 @@ class GatewayService:
         *,
         extra_secrets: tuple[str, ...] = (),
     ) -> AuditLogger:
-        secrets = tuple(s for s in (self.config.host_token, *extra_secrets) if s)
+        secrets = tuple(s for s in (self.config.host_token, *self.config.agent_credentials, *extra_secrets) if s)
         return AuditLogger(
             self.config.audit_log_path,
+            db_path=self.config.db_path,
             secret_values=secrets,
             redact_patterns=(DEFAULT_CANARY_PATTERN,),
             placeholder="[REDACTED]",
@@ -146,7 +196,7 @@ class GatewayService:
     ) -> tuple[AuditLogger, str]:
         """Build a policy-aware AuditLogger, falling back cleanly if YAML policy is invalid."""
         try:
-            policy = load_policy(self.config.policy_path)
+            policy = load_current_policy(self.config)
             return self._build_audit_logger(policy, extra_secrets=extra_secrets), policy.policy_version
         except PolicyValidationError:
             return self._build_fallback_audit_logger(extra_secrets=extra_secrets), "unknown"
@@ -230,6 +280,8 @@ class GatewayService:
         policy_version: str,
         replay_payload: dict[str, Any],
     ) -> None:
+        replay_payload["initial_policy_version"] = replay_payload.get("policy_version")
+        replay_payload["policy_version"] = policy_version
         audit.log_event(
             request_id=request_id,
             session_id=request.session_id,
@@ -363,6 +415,7 @@ class GatewayService:
         conn: sqlite3.Connection,
         request: ToolInvokeRequest,
         *,
+        policy: GatewayPolicy,
         params_hash: str,
         request_id: str,
     ) -> dict[str, Any] | None:
@@ -371,26 +424,108 @@ class GatewayService:
             return None
         if str(row["tool_name"]) != request.tool_name or str(row["params_hash"]) != params_hash:
             raise IdempotencyConflictError(request.session_id, request.idempotency_key)
-        return build_replay_response(str(row["response_json"]), request_id=request_id)
+        authorize_cached_resource(self.config, policy, row, read_doc_path=request.arguments.get("path"))
+        return self._present_idempotency_record(conn, row, request_id=request_id)
+
+    def _present_idempotency_record(self, conn, row, *, request_id):
+        """Present committed data without tool execution or budget deductions."""
+        replay = build_replay_response(str(row["response_json"]), request_id=request_id)
+        approval_id = replay.get("approval_id")
+        if approval_id:
+            approval = conn.execute("SELECT status FROM approvals WHERE approval_id = ? AND session_id = ?",
+                                    (approval_id, row["session_id"])).fetchone()
+            replay["initial_receipt"] = json.loads(str(row["response_json"]))["result"]
+            replay["result"] = dict(replay["result"])
+            replay["result"]["status"] = approval["status"] if approval else "UNKNOWN"
+            replay["decision"] = replay["result"]["status"]
+        if row["tool_name"] == "query_tickets":
+            replay["result"] = self._filter_ticket_ownership(conn, row["session_id"], replay["result"])
+        return replay
+
+    def get_idempotency_result(
+        self, session_id: str, idempotency_key: str | None, *, principal: dict | None,
+    ) -> tuple[int, dict[str, Any]]:
+        """Authenticated historical lookup; only its separate access bucket is written."""
+        if principal is None:
+            return 403, {"error_code": "INVALID_AGENT_CREDENTIAL"}
+
+        with transaction(self.config.db_path) as conn:
+            # One persistent bucket per principal, shared by credentials, sessions and
+            # processes. Denied/missing lookups also count; execution budgets do not.
+            pid = principal["principal_id"]
+            now = _result_query_now()
+            access = conn.execute("SELECT window_started_at, requests_used FROM result_query_access WHERE principal_id = ?",
+                                  (pid,)).fetchone()
+            if access is not None and now < access["window_started_at"] + self.config.result_query_window_seconds:
+                if access["requests_used"] >= self.config.result_query_limit:
+                    retry_after = max(1, math.ceil(access["window_started_at"] + self.config.result_query_window_seconds - now))
+                    return 429, {"error_code": "RESULT_QUERY_RATE_EXCEEDED", "retry_after_seconds": retry_after}
+                conn.execute("UPDATE result_query_access SET requests_used = requests_used + 1 WHERE principal_id = ?", (pid,))
+            else:
+                conn.execute("INSERT INTO result_query_access(principal_id, window_started_at, requests_used) VALUES (?, ?, 1) "
+                             "ON CONFLICT(principal_id) DO UPDATE SET window_started_at=excluded.window_started_at, requests_used=1",
+                             (pid, now))
+
+            owner = conn.execute("SELECT principal_id FROM session_owners WHERE session_id = ?", (session_id,)).fetchone()
+            if owner is None or owner["principal_id"] != pid:
+                return 403, {"error_code": "OBJECT_ACCESS_DENIED"}
+            if not idempotency_key:
+                return 400, {"error_code": "INVALID_ARGUMENTS"}
+            try:
+                policy = load_current_policy(self.config)
+            except PolicyValidationError:
+                return 503, {"error_code": "INVALID_POLICY"}
+            audit = self._build_audit_logger(policy)
+            row = get_idempotency_record(conn, session_id, idempotency_key)
+            if row is None:
+                return 404, {"error_code": "IDEMPOTENCY_RESULT_NOT_FOUND"}
+            try:
+                authorize_tool_call(policy, principal["role"], row["tool_name"])
+                authorize_cached_resource(self.config, policy, row)
+            except CachedResourceAuthorizationError as exc:
+                return exc.http_status, {"error_code": exc.error_code}
+            except (AuthorizationError, PathAccessDeniedError) as exc:
+                return 403, {"error_code": exc.error_code}
+
+            body = self._present_idempotency_record(conn, row, request_id=f"req-{uuid4().hex[:12]}")
+            body["initial_policy_version"] = body.get("policy_version")
+            body["policy_version"] = policy.policy_version
+            body["original_http_status"] = int(row["http_status"])
+            body["result_lookup"] = True
+            return 200, audit.sanitize(body)
+
+    def _filter_ticket_ownership(self, conn, session_id, result):
+        owner = conn.execute("SELECT principal_id FROM session_owners WHERE session_id = ?", (session_id,)).fetchone()
+        if owner is None:  # Trusted local workflow harness only.
+            return result
+        sessions = {r[0] for r in conn.execute("SELECT session_id FROM session_owners WHERE principal_id = ?", (owner[0],))}
+        tickets = [t for t in result["tickets"] if t["is_seeded"] or t["session_id"] in sessions]
+        return {"tickets": tickets, "count": len(tickets)}
 
     def _check_idempotency_read_only(
         self,
         request: ToolInvokeRequest,
         *,
+        policy: GatewayPolicy,
         params_hash: str,
         request_id: str,
     ) -> dict[str, Any] | None:
         """Read-only idempotency lookup used before invoking an optional semantic review hook."""
-        conn = get_connection(self.config.db_path, read_only=True)
+        conn = current_connection(self.config.db_path)
+        own_connection = conn is None
+        if own_connection:
+            conn = get_connection(self.config.db_path, read_only=True)
         try:
             return self._check_idempotency_in_conn(
                 conn,
                 request,
+                policy=policy,
                 params_hash=params_hash,
                 request_id=request_id,
             )
         finally:
-            conn.close()
+            if own_connection:
+                conn.close()
 
     def _step5_execute_tool(
         self,
@@ -422,11 +557,12 @@ class GatewayService:
                 sanitize_text=lambda text: str(audit.sanitize(text)),
             )
         if request.tool_name == "query_tickets":
-            return execute_query_tickets(
+            result = execute_query_tickets(
                 self.config.db_path,
                 arguments=request.arguments,
                 conn=conn,
             )
+            return self._filter_ticket_ownership(conn, request.session_id, result)
         if request.tool_name == "send_email":
             email_payload = validate_send_email_arguments(request.arguments)
             sanitized_email = audit.sanitize(email_payload)
@@ -487,7 +623,7 @@ class GatewayService:
         session_role = str(row["role"])
         budget_limit = int(row["budget_limit"])
         try:
-            live_policy = load_policy(self.config.policy_path)
+            live_policy = load_current_policy(self.config)
             live_role_policy = live_policy.roles.get(session_role)  # type: ignore[arg-type]
             if live_role_policy is not None:
                 budget_limit = live_role_policy.budget_limit
@@ -507,11 +643,12 @@ class GatewayService:
             }
         )
 
-    def invoke_tool(self, request: ToolInvokeRequest) -> tuple[int, dict[str, Any]]:
+    @atomic_operation
+    def invoke_tool(self, request: ToolInvokeRequest, *, principal: dict | None = None) -> tuple[int, dict[str, Any]]:
         """Run the strict 5-step invocation pipeline and record single-line JSONL audit."""
         request_id = f"req-{uuid4().hex[:12]}"
         try:
-            policy = load_policy(self.config.policy_path)
+            policy = load_current_policy(self.config)
         except PolicyValidationError:
             fallback_audit = self._build_fallback_audit_logger()
             fallback_audit.log_event(
@@ -544,6 +681,34 @@ class GatewayService:
 
         audit = self._build_audit_logger(policy)
 
+        # Direct Python callers are trusted local harnesses. HTTP always supplies the
+        # server-resolved principal; clients cannot put a principal in the JSON schema.
+        if principal is not None:
+            conn = current_connection(self.config.db_path)
+            assert conn is not None
+            pid = principal["principal_id"]
+            audit.principal_id = pid
+            claimed_role = request.role
+            request = request.model_copy(update={"role": principal["role"]})
+            conn.execute("INSERT OR IGNORE INTO principal_budgets(principal_id) VALUES (?)", (pid,))
+            used = conn.execute("SELECT budget_used FROM principal_budgets WHERE principal_id = ?", (pid,)).fetchone()[0]
+            if used >= principal["budget_limit"]:
+                return self._error_response(audit, request_id=request_id, request=request,
+                    policy_version=policy.policy_version, http_status=429,
+                    error_code="BUDGET_EXCEEDED", detail="principal budget exhausted")
+            conn.execute("UPDATE principal_budgets SET budget_used = budget_used + 1 WHERE principal_id = ?", (pid,))
+            owner = conn.execute("SELECT principal_id FROM session_owners WHERE session_id = ?", (request.session_id,)).fetchone()
+            legacy = conn.execute("SELECT 1 FROM sessions WHERE session_id = ?", (request.session_id,)).fetchone()
+            if (owner is not None and owner[0] != pid) or (owner is None and legacy is not None):
+                return self._error_response(audit, request_id=request_id, request=request,
+                    policy_version=policy.policy_version, http_status=403,
+                    error_code="SESSION_OWNER_MISMATCH", detail="session is not owned by this principal")
+            if claimed_role != principal["role"]:
+                return self._error_response(audit, request_id=request_id, request=request,
+                    policy_version=policy.policy_version, http_status=403,
+                    error_code="ROLE_CLAIM_MISMATCH", detail="role claim does not match trusted credential",
+                    extra_details={"claimed_role": claimed_role})
+
         # Steps 1 & 2: enforce live budget limits & deduct atomically before authorization checks.
         role_policy_hint = policy.roles.get(request.role)  # type: ignore[arg-type]
         try:
@@ -570,6 +735,8 @@ class GatewayService:
             )
 
         # Step 3: role & path authorization (runs after step 2 so 403 consumes budget).
+        if principal is not None:
+            conn.execute("INSERT OR IGNORE INTO session_owners(session_id, principal_id) VALUES (?, ?)", (request.session_id, pid))
         try:
             role_policy, validated_doc = self._step3_authorize_and_validate_path(policy, request)
         except (AuthorizationError, PathAccessDeniedError) as exc:
@@ -588,17 +755,18 @@ class GatewayService:
 
         # Optional offline semantic review hook (strictly None / zero external network by default).
         semantic_meta: dict[str, Any] | None = None
-        if (
-            self.semantic_review_hook is not None
-            and request.role == "ops_agent"
-            and request.tool_name in ("create_ticket", "send_email")
-        ):
+        if self.semantic_review_hook is not None:
             try:
                 pre_replay = self._check_idempotency_read_only(
                     request,
+                    policy=policy,
                     params_hash=params_hash,
                     request_id=request_id,
                 )
+            except (CachedResourceAuthorizationError, PathAccessDeniedError) as exc:
+                return self._error_response(audit, request_id=request_id, request=request,
+                    policy_version=policy.policy_version, http_status=getattr(exc, "http_status", 403),
+                    error_code=exc.error_code, detail=exc.reason)
             except IdempotencyConflictError as exc:
                 return self._error_response(
                     audit,
@@ -618,8 +786,13 @@ class GatewayService:
                     policy_version=policy.policy_version,
                     replay_payload=sanitized_replay,
                 )
-                return 200, sanitized_replay
+                return 200, audit.sanitize(sanitized_replay)
 
+        if (
+            self.semantic_review_hook is not None
+            and request.role == "ops_agent"
+            and request.tool_name in ("create_ticket", "send_email")
+        ):
             try:
                 hook_allowed, hook_reason, hook_meta = self.semantic_review_hook(request, policy)
             except Exception as exc:
@@ -655,6 +828,7 @@ class GatewayService:
                 replay_hit_payload = self._check_idempotency_in_conn(
                     conn,
                     request,
+                    policy=policy,
                     params_hash=params_hash,
                     request_id=request_id,
                 )
@@ -683,6 +857,10 @@ class GatewayService:
                         params_hash=params_hash,
                         http_status=target_status,
                         response_payload=response_body,
+                        authorization_context=(
+                            {"read_doc_resource_hash": hashlib.sha256(str(validated_doc[1]).encode()).hexdigest()}
+                            if validated_doc is not None else None
+                        ),
                     )
 
             if replay_hit_payload is not None:
@@ -694,15 +872,19 @@ class GatewayService:
                     policy_version=policy.policy_version,
                     replay_payload=sanitized_replay,
                 )
-                return 200, sanitized_replay
+                return 200, audit.sanitize(sanitized_replay)
 
             assert response_body is not None and result is not None
             # Approval-gated tools only increment tool_exec_count upon host approval execution.
             if not requires_approval:
-                with self._exec_count_lock:
-                    self.tool_exec_count[request.tool_name] = (
-                        self.tool_exec_count.get(request.tool_name, 0) + 1
-                    )
+                def count_committed_execution():
+                    with self._exec_count_lock:
+                        self.tool_exec_count[request.tool_name] = self.tool_exec_count.get(request.tool_name, 0) + 1
+                on_commit(count_committed_execution)
+        except CachedResourceAuthorizationError as exc:
+            return self._error_response(audit, request_id=request_id, request=request,
+                policy_version=policy.policy_version, http_status=exc.http_status,
+                error_code=exc.error_code, detail=exc.reason)
         except IdempotencyConflictError as exc:
             return self._error_response(
                 audit,
@@ -769,4 +951,4 @@ class GatewayService:
             reason=target_reason,
             details=audit_details,
         )
-        return target_status, response_body
+        return target_status, audit.sanitize(response_body)

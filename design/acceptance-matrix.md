@@ -1,5 +1,7 @@
 # Acceptance Matrix: `agent-tool-gateway`
 
+> 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
+
 > **状态声明（遵守质量红线 8）**：`T-01`—`T-06` 纵向切片代码、`v0.1` 冻结基线以及 `v0.2` 安全加固与 E1/E2/E3/评价器/M6 回归套件均已落地并完成实跑验证；全量离线验证命令为 `.venv/bin/pytest -v eval/`，本地服务启动命令为 `GATEWAY_HOST_TOKEN="<set-a-local-random-host-token>" .venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000`。
 
 ---

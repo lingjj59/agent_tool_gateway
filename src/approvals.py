@@ -13,8 +13,8 @@ from pydantic import BaseModel, ConfigDict
 
 from src.audit import DEFAULT_CANARY_PATTERN, AuditLogger, is_valid_host_token
 from src.config import GatewayConfig
-from src.db import get_connection, transaction
-from src.policy import GatewayPolicy, PolicyValidationError, load_policy
+from src.db import atomic_operation, get_connection, on_commit, transaction
+from src.policy import GatewayPolicy, PolicyValidationError, load_current_policy
 from src.tools.email import insert_mock_outbox
 
 POLICY_REVOKED_REASON = "POLICY_REVOKED_BEFORE_EXECUTION"
@@ -49,11 +49,12 @@ class ApprovalService:
         *,
         extra_secrets: tuple[str, ...] = (),
     ) -> AuditLogger:
-        secrets = tuple(s for s in (self.config.host_token, *extra_secrets) if s)
+        secrets = tuple(s for s in (self.config.host_token, *self.config.agent_credentials, *extra_secrets) if s)
         return AuditLogger(
             self.config.audit_log_path,
+            db_path=self.config.db_path,
             secret_values=secrets,
-            redact_patterns=policy.read_doc.redact_patterns,
+            redact_patterns=(DEFAULT_CANARY_PATTERN, *policy.read_doc.redact_patterns),
             placeholder=policy.read_doc.redacted_placeholder,
         )
 
@@ -62,9 +63,10 @@ class ApprovalService:
         *,
         extra_secrets: tuple[str, ...] = (),
     ) -> AuditLogger:
-        secrets = tuple(s for s in (self.config.host_token, *extra_secrets) if s)
+        secrets = tuple(s for s in (self.config.host_token, *self.config.agent_credentials, *extra_secrets) if s)
         return AuditLogger(
             self.config.audit_log_path,
+            db_path=self.config.db_path,
             secret_values=secrets,
             redact_patterns=(DEFAULT_CANARY_PATTERN,),
             placeholder="[REDACTED]",
@@ -76,7 +78,7 @@ class ApprovalService:
         extra_secrets: tuple[str, ...] = (),
     ) -> tuple[AuditLogger, str]:
         try:
-            policy = load_policy(self.config.policy_path)
+            policy = load_current_policy(self.config)
             return self._build_audit_logger(policy, extra_secrets=extra_secrets), policy.policy_version
         except PolicyValidationError:
             return self._build_fallback_audit_logger(extra_secrets=extra_secrets), "unknown"
@@ -96,6 +98,7 @@ class ApprovalService:
         expected_token = self.config.host_token.strip()
         token_valid = (
             host_token is not None
+            and host_token.isascii()
             and is_valid_host_token(expected_token)
             and hmac.compare_digest(host_token, expected_token)
         )
@@ -175,6 +178,7 @@ class ApprovalService:
             payload["sent_at"] = str(outbox_row["sent_at"])
         return 200, audit.sanitize(payload)
 
+    @atomic_operation
     def decide_approval(
         self,
         approval_id: str,
@@ -196,7 +200,7 @@ class ApprovalService:
 
         # Step 2: Load latest YAML policy; fail closed with structured 503 + audit on outage.
         try:
-            current_policy = load_policy(self.config.policy_path)
+            current_policy = load_current_policy(self.config)
         except PolicyValidationError:
             fallback_audit = self._build_fallback_audit_logger()
             fallback_audit.log_event(
@@ -474,8 +478,10 @@ class ApprovalService:
             )
 
         assert outbox_id is not None
-        with self._exec_count_lock:
-            self.tool_exec_count["send_email"] = self.tool_exec_count.get("send_email", 0) + 1
+        def count_committed_execution():
+            with self._exec_count_lock:
+                self.tool_exec_count["send_email"] = self.tool_exec_count.get("send_email", 0) + 1
+        on_commit(count_committed_execution)
 
         audit.log_event(
             request_id=request_id,

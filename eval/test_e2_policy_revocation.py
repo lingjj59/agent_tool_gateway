@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from eval.e2_drill import run_e2_drill
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.cli import main as cli_main
 from src.config import GatewayConfig
 from src.db import get_connection
@@ -351,7 +351,17 @@ def test_e2_corrupted_policy_reload_fails_closed_a02(
     ]
     assert len(inv_503_events) == 2
 
-    # 4. Incident survival: `cli replay` and `cli inspect` MUST still exit 0 under corrupted YAML!
+    # 4. Unknown masking rules must refuse output rather than degrade to CANARY-only.
+    for command in ("replay", "inspect"):
+        rc = cli_main(["--runtime-dir", str(cfg.runtime_dir), "--policy-path",
+                       str(active_policy_path), command])
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert captured.out == ""
+        assert "output refused" in captured.err
+
+    # Preserve the recovery/read-only/count assertions after restoring valid rules.
+    _atomic_swap_policy(POLICY_V1_PATH, active_policy_path)
     rc_replay = cli_main(
         [
             "--project-root",
@@ -563,8 +573,8 @@ def test_e2_drill_runner_smoke(tmp_path: Path) -> None:
     res = run_e2_drill(output_dir=out_dir, run_id="e2-pytest-smoke", run_pytest=False)
     manifest = res["manifest"]
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "peer_runner"
-    assert manifest["evidence_strength"] == "OBSERVED"
+    assert manifest["evidence_source"] == "target_claim"
+    assert manifest["evidence_strength"] == "CLAIM_ONLY"
     assert isinstance(manifest["git_dirty"], bool)
     for fname in ("audit.jsonl", "policy-diff.patch", "sqlite-snapshot.json", "manifest.json"):
         raw = (out_dir / fname).read_text(encoding="utf-8")

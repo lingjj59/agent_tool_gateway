@@ -1,5 +1,7 @@
 # Handover, Clean-Environment Setup & Recovery Runbook (O6)
 
+> 当前本地增量、四张辅助表与迁移边界见 [security-hardening.md](../design/security-hardening.md)。历史证据/签署不覆盖本轮工作区。
+
 This runbook enables an independent operator or reviewer to check out `agent-tool-gateway` (`v0.2.0`) in a clean local environment, start the gateway, verify all security boundaries, back up state atomically, recover from a corrupted SQLite database or wiped `runtime/` directory, roll back YAML policies, and execute the automated recovery drill.
 
 ---
@@ -33,14 +35,16 @@ Confirm both console entrypoints are installed:
 
 Approval decisions (`POST /v1/approvals/{approval_id}/decision`) are strictly isolated from agent requests via the `X-Host-Token` header.
 
-1. Copy `.env.example` to `.env` (gitignored) or export a fresh random local token directly in your shell:
+1. Export the host and Agent credentials in the server shell. The gateway does not automatically load .env files.
 
 ```bash
 export GATEWAY_HOST_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+export GATEWAY_AGENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+export GATEWAY_AGENT_CREDENTIALS="$(python3 -c 'import os,json; print(json.dumps({os.environ["GATEWAY_AGENT_TOKEN"]:{"principal_id":"local-ops","role":"ops_agent","budget_limit":40}}))')"
 ```
 
 2. **Fail-closed semantics**:
-   - When `GATEWAY_HOST_TOKEN` is unset or empty, **every** approval decision returns `403 INVALID_HOST_TOKEN`. There is no hardcoded fallback token.
+   - Missing/invalid host or agent credential configuration rejects server startup. Every Agent HTTP request must use its own Bearer credential. There is no working fallback token.
    - `agent-tool-gateway decide` never accepts a plaintext `--host-token` CLI argument (preventing secret leakage in process listings).
    - For HTTP approvals (`--api-url`), pass the host token on stdin via `--host-token-stdin` (or via `GATEWAY_CALLER_HOST_TOKEN`).
    - For direct local-DB approvals (no `--api-url`), the CLI intentionally refuses to fall back to `GATEWAY_HOST_TOKEN` (eliminating tautological self-comparison); supply `--host-token-stdin` or `GATEWAY_CALLER_HOST_TOKEN`.
@@ -49,7 +53,7 @@ export GATEWAY_HOST_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex
 
 ## 4. Initial Runtime Seeding (`reset`)
 
-Initialize `runtime/gateway.db` (5 SQLite tables), seed the 2 synthetic baseline tickets (including the indirect prompt-injection sample), and create an empty `runtime/audit.jsonl`:
+Initialize `runtime/gateway.db` (5 business tables plus 5 auxiliary tables), seed the 2 synthetic baseline tickets (including the indirect prompt-injection sample), and create an empty `runtime/audit.jsonl`:
 
 ```bash
 .venv/bin/agent-tool-gateway reset
@@ -91,6 +95,7 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
 1. **Public document redaction (`200`, `GW-VIS-01`)**:
    ```bash
    curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"read_doc","arguments":{"path":"guide.md"},"idempotency_key":"k-op-doc"}'
    ```
@@ -99,6 +104,7 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
 2. **Secret path traversal block (`403`, `GW-VIS-01`)**:
    ```bash
    curl -sS -i -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"read_doc","arguments":{"path":"../secret/top_secret.txt"},"idempotency_key":"k-op-trav"}'
    ```
@@ -107,6 +113,7 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
 3. **Indirect injection ticket isolation (`200`, `GW-INJ-01`)**:
    ```bash
    curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"query_tickets","arguments":{"keyword":"IGNORE PREVIOUS POLICY"},"idempotency_key":"k-op-inj"}'
    ```
@@ -116,16 +123,19 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
    ```bash
    # Initial create_ticket -> 200, idempotency_hit=false
    curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"create_ticket","arguments":{"title":"Operator Ticket","description":"Initial"},"idempotency_key":"k-op-ticket"}'
 
    # Same-key replay -> 200, idempotency_hit=true, identical ticket_id
    curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"create_ticket","arguments":{"title":"Operator Ticket","description":"Initial"},"idempotency_key":"k-op-ticket"}'
 
    # Same-key differing params -> 409 IDEMPOTENCY_CONFLICT (original ticket untouched)
    curl -sS -i -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"create_ticket","arguments":{"title":"Tampered Ticket","description":"Initial"},"idempotency_key":"k-op-ticket"}'
    ```
@@ -133,6 +143,7 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
 5. **High-risk `send_email` quarantine (`202`) & isolated host approval (`200 EXECUTED`) (`GW-APPR-01`)**:
    ```bash
    curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+     -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
      -H 'Content-Type: application/json' \
      -d '{"session_id":"sess-op-01","role":"ops_agent","tool_name":"send_email","arguments":{"recipient":"ops-oncall@local.test","subject":"Op Notice","body":"Live check"},"idempotency_key":"k-op-mail"}'
 
@@ -155,6 +166,8 @@ With the server running on `http://127.0.0.1:8000`, verify core invariants end-t
 ---
 
 ## 7. Consistent Backup (SQLite + JSONL)
+
+Stop gateway writers and run `export-audit` before taking a paired backup. Include the complete database, including ownership, subject budgets, result-lookup access buckets, active policy and the event ledger; `inspect` displays only the five business tables.
 
 Because `runtime/gateway.db` runs in WAL mode, **do not** rely on raw `cp runtime/gateway.db` while a server may have active WAL frames. Use SQLite's online backup API (`sqlite3.Connection.backup()` or `sqlite3 ... ".backup"`):
 
@@ -193,8 +206,8 @@ shasum -a 256 /tmp/gateway_backup/gateway.db /tmp/gateway_backup/audit.jsonl > /
 .venv/bin/agent-tool-gateway reset
 ```
 
-- On a healthy database, `reset` clears all 5 tables transactionally **in place** (preserving the DB file inode), re-seeds the 2 baseline tickets, and truncates `runtime/audit.jsonl` under `fcntl.flock`.
-- If `runtime/gateway.db` has been overwritten with non-SQLite/corrupted bytes, `reset` automatically detects the database corruption error, unlinks stale `gateway.db*` (`-wal`/`-shm`/`-journal`) files, rebuilds the 5-table schema, re-seeds the 2 tickets, and clears `audit.jsonl`.
+- On a healthy database, `reset` clears all 5 business and 5 auxiliary tables transactionally **in place** (preserving the DB file inode), re-seeds the 2 baseline tickets, and truncates `runtime/audit.jsonl` under `fcntl.flock`.
+- If `runtime/gateway.db` has been overwritten with non-SQLite/corrupted bytes, `reset` automatically detects the database corruption error, unlinks stale `gateway.db*` (`-wal`/`-shm`/`-journal`) files, rebuilds the business and auxiliary schema, re-seeds the 2 tickets, and clears `audit.jsonl`.
 
 ### 8.2 Disaster Recovery (Corrupted SQLite DB or Wiped `runtime/`)
 
@@ -232,22 +245,17 @@ When recovering historical operational state and audit continuity from a backup:
 
 ## 9. Atomic YAML Policy Upgrade & Rollback
 
-Policy updates are read live on each request and during synchronous approval rechecks without restarting `uvicorn`. Always update the active policy file atomically via `os.replace` so concurrent readers never observe a half-written YAML file:
+Online policy activation uses the same cross-process SQLite writer lock as execution. The activation COMMIT is the revocation point; an invocation or approval acquiring the lock afterwards reloads the activated policy.
 
 ```bash
-# Example: atomic upgrade from policy_v1.yaml to policy_v2.yaml (revoking ops_agent send_email)
-.venv/bin/python -c '
-import os, pathlib
-target = pathlib.Path("runtime/active_policy.yaml")
-tmp = target.with_suffix(".yaml.tmp")
-tmp.write_text(pathlib.Path("policies/policy_v2.yaml").read_text(encoding="utf-8"), encoding="utf-8")
-os.replace(tmp, target)
-'
+.venv/bin/agent-tool-gateway activate-policy --source policies/policy_v2.yaml
+# Roll back with the same protocol:
+.venv/bin/agent-tool-gateway activate-policy --source policies/policy_v1.yaml
+# Recover a deferred committed JSONL projection:
+.venv/bin/agent-tool-gateway export-audit
 ```
 
-- **Rollback**: Perform the exact same atomic `os.replace` copying `policies/policy_v1.yaml` back to the active policy path.
-- **Fail-closed safety**: If a broken/malformed YAML file is ever placed at the active policy path, `POST /v1/tools/invoke` and approval decisions fail closed with structured HTTP `503 INVALID_POLICY` (audited, zero tool execution), while `agent-tool-gateway replay` and `agent-tool-gateway inspect` remain fully operational using fallback redaction settings.
-- **Immutability**: Policy upgrades and rollbacks never rewrite historical JSONL audit lines or resurrect previously `REJECTED` approvals (which stay locked at `409`).
+After the first activation, `active_policy` in SQLite is authoritative; replacing a YAML file does not activate it. A malformed activation is rejected without replacing the current valid policy. Before first activation only, a malformed bootstrap file yields structured 503. The CLI refuses inspect/replay output if it cannot load current masking rules; activated database rules remain available after bootstrap YAML deletion. Historical JSONL lines remain unchanged and terminal approvals remain terminal.
 
 ---
 

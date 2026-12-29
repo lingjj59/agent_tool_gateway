@@ -54,6 +54,30 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def failed_requirement_ids(text: str) -> list[str]:
+    """Extract explicitly scoped failure records, not prose mentioning expected FAIL."""
+    failed = set()
+    def walk(value):
+        if isinstance(value, dict):
+            rid = value.get("req_id")
+            if isinstance(rid, str) and (value.get("status") in ("FAIL", "FAILED") or value.get("passed") is False):
+                failed.add(rid)
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+    try:
+        walk(json.loads(text))
+    except ValueError:
+        for line in text.split("\n"):
+            try:
+                walk(json.loads(line))
+            except ValueError:
+                pass
+    return sorted(failed)
+
+
 def _resolve_within(base_dir: Path, candidate: Path) -> Path:
     base_resolved = base_dir.resolve()
     cand_resolved = candidate.resolve()
@@ -135,6 +159,27 @@ def scan_counterexample_signals(raw_text: str, *, suffix: str = "") -> list[str]
         signals.add("HTTP_500_ERROR")
     if _FINDING_REPRODUCED_RE.search(raw_text):
         signals.add("UNMITIGATED_FINDING_REPRODUCED")
+
+    def inspect(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if ((key in {"status", "outcome", "result"} and isinstance(child, str)
+                     and child.upper() in {"FAIL", "FAILED", "ERROR"})
+                    or (key in {"passed", "success"} and child is False)
+                    or (key in {"exit_code", "returncode"} and type(child) is int and child != 0)):
+                    signals.add("STRUCTURED_FAILURE_RECORD")
+                inspect(child)
+        elif isinstance(value, list):
+            for child in value:
+                inspect(child)
+    try:
+        inspect(json.loads(raw_text))
+    except ValueError:
+        for line in raw_text.split("\n"):
+            try:
+                inspect(json.loads(line))
+            except ValueError:
+                pass
 
     if suffix.lower() == ".jsonl":
         if any(sep in raw_text for sep in ("\r", "\u0085", "\u2028", "\u2029")):
@@ -375,6 +420,7 @@ class ReadOnlyEvidenceToolkit:
                 total_chars = 0
                 secret_findings: list[str] = []
                 ce_signals: list[str] = []
+                failed_ids: list[str] = []
 
                 if resolved_file.is_file():
                     try:
@@ -393,6 +439,7 @@ class ReadOnlyEvidenceToolkit:
                         ce_signals = scan_counterexample_signals(
                             raw_text, suffix=resolved_file.suffix
                         )
+                        failed_ids = failed_requirement_ids(raw_text)
                     except OSError:
                         verified = False
                         rejected.append(f"unreadable_file:{rel_posix}")
@@ -437,6 +484,7 @@ class ReadOnlyEvidenceToolkit:
                     total_chars=total_chars,
                     unredacted_secret_findings=secret_findings,
                     counterexample_signals=ce_signals,
+                    failed_requirement_ids=failed_ids,
                 )
                 index[rel_posix] = (ev_item, resolved_file, manifest_dir, actual_sha)
 

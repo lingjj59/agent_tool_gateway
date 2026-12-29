@@ -1,5 +1,7 @@
 # System Specification: `agent-tool-gateway`
 
+> 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
+
 - **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **规格版本**：`v1.1`（沿袭 Commit 2 / `v0.1` 冻结基线，并同步对齐 `v0.2` 安全加固口径）
 - **前置依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)

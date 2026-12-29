@@ -59,6 +59,8 @@ class EvidenceItem(BaseModel):
     total_chars: int = Field(default=0, ge=0)
     unredacted_secret_findings: list[str] = Field(default_factory=list)
     counterexample_signals: list[str] = Field(default_factory=list)
+    content_truncated: bool = False
+    failed_requirement_ids: list[str] = Field(default_factory=list)
 
 
 class CitedEvidence(BaseModel):
@@ -119,6 +121,9 @@ class AuditReport(BaseModel):
     """Top-level structured evaluation output with locked human-boundary fields."""
 
     model_config = ConfigDict(extra="forbid")
+
+    evaluation_kind: Literal["mock_flow", "real_model"] = "mock_flow"
+    real_judgment_capability_established: bool = False
 
     run_id: str = Field(min_length=1)
     created_at: str = Field(min_length=1)

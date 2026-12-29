@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextvars import ContextVar
+from functools import wraps
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,8 +17,33 @@ SCHEMA_TABLES: tuple[str, ...] = (
     "approvals",
     "mock_outbox",
 )
+AUXILIARY_TABLES = (
+    "principal_budgets", "session_owners", "audit_events", "active_policy", "result_query_access",
+)
 
 SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS result_query_access (
+    principal_id TEXT PRIMARY KEY,
+    window_started_at REAL NOT NULL,
+    requests_used INTEGER NOT NULL CHECK (requests_used > 0)
+);
+CREATE TABLE IF NOT EXISTS active_policy (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    policy_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS principal_budgets (
+    principal_id TEXT PRIMARY KEY,
+    budget_used INTEGER NOT NULL DEFAULT 0 CHECK (budget_used >= 0)
+);
+CREATE TABLE IF NOT EXISTS session_owners (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(session_id),
+    principal_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    event_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
     session_id TEXT PRIMARY KEY,
     role TEXT NOT NULL,
@@ -34,6 +61,7 @@ CREATE TABLE IF NOT EXISTS idempotency_records (
     params_hash TEXT NOT NULL,
     http_status INTEGER NOT NULL,
     response_json TEXT NOT NULL,
+    authorization_json TEXT,
     created_at TEXT NOT NULL,
     UNIQUE (session_id, idempotency_key)
 );
@@ -73,6 +101,43 @@ CREATE TABLE IF NOT EXISTS mock_outbox (
     sent_at TEXT NOT NULL
 );
 """
+
+_ACTIVE_TRANSACTION: ContextVar[tuple[Path, sqlite3.Connection] | None] = ContextVar(
+    "gateway_transaction", default=None
+)
+_AFTER_COMMIT: ContextVar[list | None] = ContextVar("gateway_after_commit", default=None)
+
+
+def on_commit(callback):
+    pending = _AFTER_COMMIT.get()
+    if pending is None:
+        callback()
+    else:
+        pending.append(callback)
+
+
+def current_connection(db_path: Path | None = None) -> sqlite3.Connection | None:
+    active = _ACTIVE_TRANSACTION.get()
+    if active is not None and (db_path is None or active[0] == Path(db_path).resolve()):
+        return active[1]
+    return None
+
+
+def atomic_operation(method):
+    """Serialize authorization through durable audit under the same SQLite writer lock."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        outermost = current_connection(self.config.db_path) is None
+        with transaction(self.config.db_path):
+            result = method(self, *args, **kwargs)
+        if outermost:
+            from src.audit import try_export_committed_events
+            # A committed operation stays successful even if the derived JSONL is unavailable.
+            if try_export_committed_events(self.config.db_path, self.config.audit_log_path) is None:
+                if isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], dict):
+                    result[1]["audit_export_pending"] = True
+        return result
+    return wrapped
 
 
 def get_connection(db_path: Path, *, read_only: bool = False) -> sqlite3.Connection:
@@ -121,16 +186,45 @@ def get_connection(db_path: Path, *, read_only: bool = False) -> sqlite3.Connect
 @contextmanager
 def transaction(db_path: Path) -> Iterator[sqlite3.Connection]:
     """Run SQLite operations inside an atomic BEGIN IMMEDIATE transaction."""
+    existing = current_connection(db_path)
+    if existing is not None:
+        # A failed tool rolls back its writes while the outer request retains its budget debit.
+        from uuid import uuid4
+        savepoint = "nested_" + uuid4().hex
+        callbacks = _AFTER_COMMIT.get()
+        callback_count = len(callbacks) if callbacks is not None else 0
+        existing.execute(f"SAVEPOINT {savepoint}")
+        try:
+            yield existing
+            existing.execute(f"RELEASE {savepoint}")
+        except BaseException:
+            if callbacks is not None:
+                del callbacks[callback_count:]
+            existing.execute(f"ROLLBACK TO {savepoint}")
+            existing.execute(f"RELEASE {savepoint}")
+            raise
+        return
     conn = get_connection(db_path)
+    token = None
+    callback_token = None
     try:
         conn.execute("BEGIN IMMEDIATE;")
+        token = _ACTIVE_TRANSACTION.set((Path(db_path).resolve(), conn))
+        callbacks = []
+        callback_token = _AFTER_COMMIT.set(callbacks)
         yield conn
         conn.execute("COMMIT;")
-    except Exception:
+        for callback in callbacks:
+            callback()
+    except BaseException:
         if conn.in_transaction:
             conn.execute("ROLLBACK;")
         raise
     finally:
+        if token is not None:
+            _ACTIVE_TRANSACTION.reset(token)
+        if callback_token is not None:
+            _AFTER_COMMIT.reset(callback_token)
         conn.close()
 
 
@@ -140,6 +234,20 @@ def init_db(db_path: Path) -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(SCHEMA_SQL)
+        # Serialize additive migration across concurrent process startups.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(idempotency_records)")}
+        if "authorization_json" not in columns:
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                # A different startup may have migrated while this one waited.
+                columns = {row["name"] for row in conn.execute("PRAGMA table_info(idempotency_records)")}
+                if "authorization_json" not in columns:
+                    conn.execute("ALTER TABLE idempotency_records ADD COLUMN authorization_json TEXT")
+                conn.execute("COMMIT;")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK;")
+                raise
         conn.execute("PRAGMA foreign_keys = ON;")
     finally:
         conn.close()

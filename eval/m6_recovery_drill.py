@@ -141,6 +141,7 @@ def _build_isolated_env(
     host_token: str | None,
 ) -> dict[str, str]:
     env = dict(os.environ)
+    env["GATEWAY_AGENT_CREDENTIALS"] = json.dumps({"m6-local-agent-credential": {"principal_id": "m6-ops", "role": "ops_agent", "budget_limit": 100}})
     env["GATEWAY_RUNTIME_DIR"] = str(runtime_dir)
     env["GATEWAY_POLICY_PATH"] = str(policy_path)
     env["GATEWAY_SANDBOX_DIR"] = str(sandbox_dir)
@@ -452,7 +453,7 @@ def run_m6_recovery_drill(
             sandbox_dir=SANDBOX_DIR,
             host_token=drill_token,
         ) as (base_url_1, _port_1):
-            with httpx.Client(base_url=base_url_1, timeout=15.0, trust_env=False) as client:
+            with httpx.Client(headers={"Authorization": "Bearer m6-local-agent-credential"}, base_url=base_url_1, timeout=15.0, trust_env=False) as client:
                 r_doc = client.post(
                     "/v1/tools/invoke",
                     json={
@@ -714,7 +715,7 @@ def run_m6_recovery_drill(
             sandbox_dir=SANDBOX_DIR,
             host_token=drill_token,
         ) as (base_url_2, _port_2):
-            with httpx.Client(base_url=base_url_2, timeout=15.0, trust_env=False) as client2:
+            with httpx.Client(headers={"Authorization": "Bearer m6-local-agent-credential"}, base_url=base_url_2, timeout=15.0, trust_env=False) as client2:
                 post_restore_session = client2.get("/v1/sessions/sess-m6-ops")
                 assert post_restore_session.status_code == 200
                 assert post_restore_session.json() == pre_wipe_session_body
@@ -912,8 +913,8 @@ def run_m6_recovery_drill(
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
         "target_version": target_version,
-        "evidence_source": "peer_runner",
-        "evidence_strength": "OBSERVED",
+        "evidence_source": "target_claim",
+        "evidence_strength": "CLAIM_ONLY",
         "git_head": _get_git_head(REPO_ROOT),
         "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),

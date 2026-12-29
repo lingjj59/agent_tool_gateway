@@ -1,5 +1,7 @@
 # E1 单变量对比实验卡：纯规则裁决 vs 规则 + 语义二审
 
+> 当前复核：历史结果仅为已公开、自标注合成候选上的探索性分类与本地流程观测；202 受理不等于邮件执行，重复推理不增加独立样本。独立标注与独立保管盲测未完成，不据此确认完整业务安全收益。新契约见 [security-hardening.md](../design/security-hardening.md)。
+
 - **实验归属**：`O4 工程取舍`（`agent-tool-gateway` 第 3 步阶段 A）
 - **绑定代码基线**：`v0.1`（`34e8a75`）｜E1 框架提交 `8340c4d`｜E1 原始证据提交 `d74714b`
 - **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`

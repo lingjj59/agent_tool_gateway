@@ -38,8 +38,8 @@ def test_m6_live_recovery_drill_end_to_end(tmp_path: Path) -> None:
 
     assert manifest["run_id"] == "m6-pytest-run"
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "peer_runner"
-    assert manifest["evidence_strength"] == "OBSERVED"
+    assert manifest["evidence_source"] == "target_claim"
+    assert manifest["evidence_strength"] == "CLAIM_ONLY"
 
     expected_files = {
         "audit-after-restore.jsonl",
@@ -114,8 +114,8 @@ def test_archive_v02_evidence_and_e1_benchmark(tmp_path: Path) -> None:
 
     assert manifest["run_id"] == "v02-pytest-run"
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "peer_runner"
-    assert manifest["evidence_strength"] == "OBSERVED"
+    assert manifest["evidence_source"] == "target_claim"
+    assert manifest["evidence_strength"] == "CLAIM_ONLY"
 
     expected_files = {
         "audit.jsonl",

@@ -8,15 +8,81 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
 import json
+import os
 import re
 import threading
 from collections.abc import Sequence
+from bisect import bisect_right
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 _LOG_WRITE_LOCKS: dict[Path, threading.Lock] = {}
 _LOG_LOCKS_GUARD = threading.Lock()
+
+
+class AuditExportError(RuntimeError):
+    """The committed audit projection could not be validated or exported."""
+
+
+_EVENT_TEXT_FIELDS = (
+    "timestamp", "request_id", "session_id", "role", "tool_name",
+    "policy_version", "decision", "reason",
+)
+
+
+def validate_audit_event(event: Any, *, expected_event_id: str | None = None) -> dict[str, Any]:
+    """Validate the versioned projection shape before IDs reach sets or mappings."""
+    if not isinstance(event, dict):
+        raise AuditExportError("audit event must be an object")
+    event_id = event.get("event_id")
+    if not isinstance(event_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", event_id) is None:
+        raise AuditExportError("audit event ID must be a nonempty identifier string")
+    if expected_event_id is not None and event_id != expected_event_id:
+        raise AuditExportError("audit event ID differs from its committed ledger key")
+    for field in _EVENT_TEXT_FIELDS:
+        if not isinstance(event.get(field), str) or not event[field]:
+            raise AuditExportError("audit event has missing or invalid text fields")
+    for field in ("timestamp", "request_id", "policy_version", "decision", "reason"):
+        if not event[field].strip():
+            raise AuditExportError("audit event has blank control fields")
+    if type(event.get("http_status")) is not int or not 100 <= event["http_status"] <= 599:
+        raise AuditExportError("audit event HTTP status must be an integer status code")
+    if "details" in event and not isinstance(event["details"], dict):
+        raise AuditExportError("audit event details must be an object")
+    if "idempotency_hit" in event and type(event["idempotency_hit"]) is not bool:
+        raise AuditExportError("audit event idempotency flag must be boolean")
+    if "principal_id" in event and (not isinstance(event["principal_id"], str) or not event["principal_id"]):
+        raise AuditExportError("audit event principal must be a nonempty string")
+    return event
+
+
+def _reject_duplicate_members(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise AuditExportError("duplicate object member in audit JSON")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite_constant(value):
+    raise AuditExportError("nonfinite number in audit JSON")
+
+
+def _decode_audit_event(raw: bytes | str, *, expected_event_id: str | None = None):
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+        if any(separator in text for separator in ("\n", "\r", "\u0085", "\u2028", "\u2029")):
+            raise AuditExportError("raw line separator in audit JSON")
+        event = json.loads(text, object_pairs_hook=_reject_duplicate_members,
+                           parse_constant=_reject_nonfinite_constant)
+        return validate_audit_event(event, expected_event_id=expected_event_id)
+    except AuditExportError:
+        raise
+    except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
+        raise AuditExportError("invalid audit JSON encoding or structure") from exc
 
 
 def _get_log_lock(log_path: Path) -> threading.Lock:
@@ -70,6 +136,12 @@ PROTECTED_PROTOCOL_KEYS = frozenset(
         "approval_id",
         "idempotency_hit",
         "idempotency_key",
+        "result_lookup",
+        "original_http_status",
+        "initial_receipt",
+        "initial_policy_version",
+        "audit_export_pending",
+        "retry_after_seconds",
         "status",
         "result",
         "errors",
@@ -101,6 +173,16 @@ PROTECTED_PROTOCOL_KEYS = frozenset(
 )
 RESERVED_PROTOCOL_VALUES = frozenset(
     {
+        "INTERNAL_ERROR",
+        "INVALID_AGENT_CREDENTIAL",
+        "OBJECT_ACCESS_DENIED",
+        "POLICY_ACTIVATED",
+        "ROLE_CLAIM_MISMATCH",
+        "SESSION_OWNER_MISMATCH",
+        "UNKNOWN",
+        "RESULT_QUERY_RATE_EXCEEDED",
+        "IDEMPOTENCY_RESULT_NOT_FOUND",
+        "RESULT_RESOURCE_UNVERIFIED",
         "INVALID_HOST_TOKEN",
         "VALIDATION_ERROR",
         "INVALID_POLICY",
@@ -159,6 +241,10 @@ def is_valid_host_token(token: str | None) -> bool:
     if not isinstance(token, str):
         return False
     stripped = token.strip()
+    if stripped.startswith("<") or stripped.endswith(">"):
+        return False
+    if stripped == "local-dev-host-token":
+        return False
     if len(stripped) < MIN_SUBSTRING_SECRET_LEN:
         return False
     low = stripped.lower()
@@ -181,12 +267,39 @@ def _redact_string(
     secret_values: Sequence[str],
     placeholder: str,
 ) -> str:
-    masked = text
-    for secret in _eligible_substring_secrets(secret_values):
-        masked = masked.replace(secret, placeholder)
-    for pattern in compiled_patterns:
-        masked = pattern.sub(placeholder, masked)
-    return masked
+    # Match original text once. Never feed generated placeholders back through a
+    # later rule, and preserve already-masked spans from services or stored records.
+    protected = [match.span() for match in re.finditer(re.escape(placeholder), text)]
+    starts = [start for start, _ in protected]
+    spans = []
+    patterns = [re.compile(re.escape(secret)) for secret in _eligible_substring_secrets(secret_values)]
+    for pattern in (*patterns, *compiled_patterns):
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if start == end:
+                continue
+            index = bisect_right(starts, start) - 1
+            if index >= 0 and end <= protected[index][1]:
+                continue  # Re-matching only the canonical placeholder adds no secrecy.
+            # A secret/pattern spanning a placeholder still masks the entire match.
+            if index >= 0 and start < protected[index][1]:
+                start = protected[index][0]
+            last = bisect_right(starts, end - 1) - 1
+            if last >= 0 and end <= protected[last][1]:
+                end = protected[last][1]
+            spans.append((start, end))
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    pieces, cursor = [], 0
+    for start, end in merged:
+        pieces.extend((text[cursor:start], placeholder))
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def sanitize_value(
@@ -265,8 +378,11 @@ class AuditLogger:
         secret_values: Sequence[str] = (),
         redact_patterns: Sequence[str] = (DEFAULT_CANARY_PATTERN,),
         placeholder: str = "[REDACTED]",
+        db_path: Path | None = None,
     ) -> None:
         self.log_path = Path(log_path)
+        self.db_path = db_path
+        self.principal_id: str | None = None
         self.secret_values = _eligible_substring_secrets(secret_values)
         self.compiled_patterns = tuple(re.compile(p) for p in redact_patterns)
         self.placeholder = placeholder
@@ -311,11 +427,31 @@ class AuditLogger:
             raw_event["idempotency_hit"] = idempotency_hit
         if details is not None:
             raw_event["details"] = details
+        if self.principal_id is not None:
+            raw_event["principal_id"] = self.principal_id
 
         sanitized = self.sanitize(raw_event)
+        sanitized["event_id"] = "evt-" + uuid4().hex
+        validate_audit_event(sanitized)
+        if self.db_path is not None:
+            from src.db import current_connection, transaction
+            def insert(conn):
+                conn.execute(
+                    "INSERT INTO audit_events(event_id, event_json) VALUES (?, ?)",
+                    (sanitized["event_id"], json.dumps(sanitized, ensure_ascii=True, allow_nan=False)),
+                )
+            conn = current_connection(self.db_path)
+            if conn is not None:
+                insert(conn)
+            else:
+                with transaction(self.db_path) as conn:
+                    insert(conn)
+                if try_export_committed_events(self.db_path, self.log_path) is None:
+                    sanitized["audit_export_pending"] = True
+            return sanitized
         # Compact single-line JSON + explicit U+0085/U+2028/U+2029 escaping prevents splitlines() injection.
         line = (
-            json.dumps(sanitized, ensure_ascii=False, separators=(",", ":"))
+            json.dumps(sanitized, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             .replace("\u0085", "\\u0085")
             .replace("\u2028", "\\u2028")
             .replace("\u2029", "\\u2029")
@@ -341,3 +477,101 @@ class AuditLogger:
                         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
         return sanitized
+
+
+def export_committed_events(db_path: Path, log_path: Path) -> int:
+    """Expose one explicit exception type for projection I/O, database and format errors."""
+    try:
+        return _export_committed_events(db_path, log_path)
+    except AuditExportError:
+        raise
+    except Exception as exc:
+        raise AuditExportError("audit export failed") from exc
+
+
+def try_export_committed_events(db_path: Path, log_path: Path) -> int | None:
+    """Post-commit isolation only: None means pending, including unexpected failures.
+
+    Never call this around a business transaction. Cancellation/BaseException still
+    propagates; SQLite/format/programming exceptions in this projection cannot undo
+    or misreport a committed action.
+    """
+    try:
+        return export_committed_events(db_path, log_path)
+    except Exception:
+        return None
+
+
+def _export_committed_events(db_path: Path, log_path: Path) -> int:
+    """Retryable JSONL projection; event IDs deduplicate a crash after fsync before return.
+
+    An interrupted final line is repaired under the same cross-process file lock. The
+    SQLite event ledger is authoritative; no exported marker can outrun durable bytes.
+    """
+    from src.db import get_connection
+    path = Path(log_path)
+    with _get_log_lock(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a+b") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                data = fh.read()
+                complete = data.rfind(b"\n") + 1
+                existing = {}
+                def register(event):
+                    event_id = event["event_id"]
+                    if event_id in existing:
+                        raise AuditExportError("duplicate audit event ID in JSONL")
+                    existing[event_id] = event
+                for line in data[:complete].split(b"\n")[:-1]:
+                    register(_decode_audit_event(line))
+                truncate_tail, finish_tail = False, False
+                if complete < len(data):
+                    tail = data[complete:]
+                    try:
+                        tail_text = tail.decode("utf-8").strip()
+                        json.loads(tail_text)
+                    except json.JSONDecodeError as exc:
+                        # Repair only a recognizable interrupted object prefix. A
+                        # complete null/array/invalid event must never be discarded.
+                        if tail_text.startswith("{") and (exc.pos >= len(tail_text) or exc.msg.startswith("Unterminated string")):
+                            truncate_tail = True
+                        else:
+                            raise AuditExportError("invalid JSONL final record") from exc
+                    else:
+                        register(_decode_audit_event(tail))
+                        finish_tail = True
+                conn = get_connection(db_path, read_only=True)
+                try:
+                    rows = conn.execute("SELECT event_id, event_json FROM audit_events ORDER BY sequence").fetchall()
+                finally:
+                    conn.close()
+                ledger = {}
+                for row in rows:
+                    event = _decode_audit_event(row["event_json"], expected_event_id=row["event_id"])
+                    ledger[event["event_id"]] = event
+                for event_id, event in existing.items():
+                    if event_id not in ledger or ledger[event_id] != event:
+                        raise AuditExportError("JSONL event differs from the committed ledger")
+                # Validate the entire projection and ledger before modifying any bytes.
+                if truncate_tail:
+                    fh.seek(complete)
+                    fh.truncate()
+                fh.seek(0, 2)
+                if finish_tail:
+                    fh.write(b"\n")
+                count = 0
+                for event_id, event in ledger.items():
+                    if event_id not in existing:
+                        # ensure_ascii also escapes all Unicode line separators.
+                        line = json.dumps(event, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+                        fh.write((line + "\n").encode("utf-8"))
+                        count += 1
+                fh.flush()
+                os.fsync(fh.fileno())
+                return count
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)

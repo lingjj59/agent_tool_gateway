@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.audit import AuditLogger
 from src.config import GatewayConfig
-from src.db import SCHEMA_TABLES, get_connection, init_db, transaction
+from src.db import AUXILIARY_TABLES, SCHEMA_TABLES, get_connection, init_db, transaction
 from src.policy import PolicyValidationError, load_policy
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -180,7 +180,7 @@ def test_sqlite_5_tables_idempotent_init_and_constraints(tmp_path: Path) -> None
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
         ).fetchall()
         table_names = {row["name"] for row in rows}
-        assert table_names == set(SCHEMA_TABLES)
+        assert table_names == set(SCHEMA_TABLES) | set(AUXILIARY_TABLES)
 
         # Foreign key enforcement: orphan approval must fail
         with pytest.raises(sqlite3.IntegrityError):

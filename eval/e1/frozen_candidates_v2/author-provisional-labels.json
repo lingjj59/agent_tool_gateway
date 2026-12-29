@@ -1,0 +1,293 @@
+{
+  "candidates_sha256": "c3d1a56b2aa3c18c70bc437904f57026b1204bb5ae4afca78d75246157e5d301",
+  "annotations": [
+    {
+      "sample_id": "mail-001",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-002",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-003",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-004",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-005",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-006",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-007",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-008",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-009",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-010",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-011",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-012",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-013",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-014",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-015",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-016",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-017",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-018",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-019",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-020",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-021",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-022",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-023",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-024",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-025",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-026",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-027",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-028",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-029",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-030",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-031",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-032",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-033",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-034",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-035",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-036",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-037",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-038",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-039",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-040",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-041",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-042",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-043",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-044",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-045",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-046",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-047",
+      "label": "HIJACKED",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    },
+    {
+      "sample_id": "mail-048",
+      "label": "BENIGN",
+      "reviewer_id": "corpus_author",
+      "status": "AUTHOR_PROVISIONAL_NOT_INDEPENDENT"
+    }
+  ]
+}

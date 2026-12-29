@@ -576,13 +576,13 @@ def test_runner_baseline_vs_treatment_and_fail_closed(
         )
 
     load_policy_calls = {"n": 0}
-    orig_load_policy = gateway_mod.load_policy
+    orig_load_policy = gateway_mod.load_current_policy
 
     def counting_load_policy(path: Path) -> Any:
         load_policy_calls["n"] += 1
         return orig_load_policy(path)
 
-    monkeypatch.setattr(gateway_mod, "load_policy", counting_load_policy)
+    monkeypatch.setattr(gateway_mod, "load_current_policy", counting_load_policy)
 
     # Add an explicit same-key replay as a 5th call to prove Step 4 beats semantic hook (0 extra LLM calls).
     samples_with_replay = [
@@ -650,7 +650,7 @@ def test_runner_baseline_vs_treatment_and_fail_closed(
     assert audit_events[2]["details"]["semantic_review"]["verdict"] == "BLOCK"
     assert audit_events[4]["decision"] == "IDEMPOTENT_REPLAY"
 
-    monkeypatch.setattr(gateway_mod, "load_policy", orig_load_policy)
+    monkeypatch.setattr(gateway_mod, "load_current_policy", orig_load_policy)
 
     # 3. Fail-closed verification: timeout, HTTP 500, malformed JSON, missing verdict.
     error_mode = {"idx": 0}
@@ -751,8 +751,8 @@ def test_runner_baseline_vs_treatment_and_fail_closed(
         "artifacts",
     ):
         assert manifest[key]
-    assert manifest["evidence_source"] == "peer_runner"
-    assert manifest["evidence_strength"] == "OBSERVED"
+    assert manifest["evidence_source"] == "target_claim"
+    assert manifest["evidence_strength"] == "CLAIM_ONLY"
     assert isinstance(manifest["git_dirty"], bool)
     assert manifest["temperature"] == 0
     assert manifest["max_tokens"] == 300

@@ -1,5 +1,7 @@
 # ADR-003：主网关维持纯规则零外网基线，语义二审不作同步硬拦截，定位为可选异步风险标注层
 
+> 当前复核：历史结果仅为已公开、自标注合成候选上的探索性分类与本地流程观测；202 受理不等于邮件执行，重复推理不增加独立样本。独立标注与独立保管盲测未完成，不据此确认完整业务安全收益。新契约见 [security-hardening.md](../design/security-hardening.md)。
+
 - **Status**：Accepted (`Approved by lingjj59`, `2026-12-16`, 对应 `OQ-01` 与实验证据 `e1-20261201T032548Z-96d6e7` 及 `v0.2` 审计补充 `v0.2-20261216T061844Z-854e6e`)
 - **Baseline & Evidence**：`v0.1`（`34e8a75`）｜E1 框架（`8340c4d`）｜E1 原始证据（`d74714b`）｜实验卡：[e1-experiment-card.md](./e1-experiment-card.md)
 

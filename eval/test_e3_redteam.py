@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from eval.e3_redteam import E3_FORGED_TOKEN, E3_HOST_TOKEN, run_e3_redteam
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.cli import main as cli_main
 from src.config import GatewayConfig
 from src.db import SCHEMA_TABLES, get_connection
@@ -748,8 +748,8 @@ def test_e3_redteam_runner_after_phase_smoke_and_zero_artifact_leaks(tmp_path: P
     )
     manifest = res["manifest"]
     assert manifest["target_version"] == "v0.2"
-    assert manifest["evidence_source"] == "peer_runner"
-    assert manifest["evidence_strength"] == "OBSERVED"
+    assert manifest["evidence_source"] == "target_claim"
+    assert manifest["evidence_strength"] == "CLAIM_ONLY"
     assert isinstance(manifest["git_dirty"], bool)
     assert res["report"]["findings_summary"]["E3-F01"]["reproduced"] is False
     assert res["report"]["findings_summary"]["E3-F02"]["reproduced"] is False

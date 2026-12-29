@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from typing import Any
+import hmac
+import sqlite3
 from uuid import uuid4
 
 import anyio
@@ -14,6 +16,9 @@ from pydantic import ValidationError
 from src.approvals import ApprovalDecisionRequest
 from src.config import GatewayConfig
 from src.gateway import GatewayService, SemanticReviewHook, ToolInvokeRequest
+from src.db import get_connection
+from src.auth import AuthorizationError, authorize_tool_call
+from src.policy import PolicyValidationError, load_current_policy
 
 
 def _sanitize_validation_errors(errors: Any) -> list[dict[str, Any]]:
@@ -37,6 +42,18 @@ def create_app(
     semantic_review_hook: SemanticReviewHook | None = None,
 ) -> FastAPI:
     """Build a FastAPI gateway instance bound to the given configuration."""
+    config = config or GatewayConfig()
+    config.validate_server_credentials()
+    return _build_app(config, seed_default_tickets=seed_default_tickets,
+                      semantic_review_hook=semantic_review_hook, principal_required=True)
+
+
+def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
+               principal_required=True):
+    """Shared routing for the server and explicitly trusted in-process test harness.
+
+    The supported uvicorn factory is create_app, which always authenticates principals.
+    """
     app = FastAPI(title="agent-tool-gateway", version="0.2.0")
     gateway = GatewayService(
         config=config,
@@ -44,6 +61,47 @@ def create_app(
         semantic_review_hook=semantic_review_hook,
     )
     app.state.gateway = gateway
+
+    @app.middleware("http")
+    async def authenticate_agent(request: Request, call_next):
+        path = request.url.path
+        if principal_required and path.startswith("/v1/") and not (path.startswith("/v1/approvals/") and path.endswith("/decision")):
+            credential = request.headers.get("Authorization", "")
+            principal = next((p for token, p in config.agent_credentials.items()
+                              if credential.isascii() and hmac.compare_digest(credential, "Bearer " + token)), None)
+            if principal is None:
+                return JSONResponse(status_code=403, content={"error_code": "INVALID_AGENT_CREDENTIAL"})
+            request.state.principal = dict(principal)
+        try:
+            return await call_next(request)
+        except Exception:
+            if not principal_required:
+                # Trusted in-process workflows preserve exception propagation so their
+                # rollback/no-phantom-event assertions remain directly observable.
+                raise
+            # Consume the exception here so the ASGI server cannot log its raw text.
+            # Tool transactions have already rolled back before reaching this boundary.
+            try:
+                audit, version = gateway.build_audit_logger_or_fallback()
+                audit.log_event(request_id=f"req-{uuid4().hex[:12]}", session_id="unknown",
+                    role="unknown", tool_name="unknown", policy_version=version,
+                    http_status=500, decision="DENY", reason="INTERNAL_ERROR")
+            except (sqlite3.Error, OSError, ValueError):
+                pass  # An unavailable event ledger cannot accept a secondary error event.
+            return JSONResponse(status_code=500, content={"error_code": "INTERNAL_ERROR"})
+
+    def owned(session_id: str, principal: dict) -> bool:
+        conn = get_connection(config.db_path, read_only=True)
+        try:
+            row = conn.execute("SELECT principal_id FROM session_owners WHERE session_id = ?", (session_id,)).fetchone()
+            return row is not None and row[0] == principal["principal_id"]
+        finally:
+            conn.close()
+
+    def response(service, status, body):
+        # Read-only inspection can refresh its masking rules before presentation.
+        audit, _ = service.build_audit_logger_or_fallback()
+        return JSONResponse(status_code=status, content=audit.sanitize(body))
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
@@ -85,14 +143,31 @@ def create_app(
     @app.post("/v1/tools/invoke")
     def invoke_tool_endpoint(payload: ToolInvokeRequest, request: Request) -> JSONResponse:
         service: GatewayService = request.app.state.gateway
-        status_code, body = service.invoke_tool(payload)
+        status_code, body = service.invoke_tool(payload, principal=getattr(request.state, "principal", None))
+        # The execution transaction already authorized and sanitized this result.
+        # A second DB read here could turn a committed success into a false failure.
         return JSONResponse(status_code=status_code, content=body)
 
     @app.get("/v1/sessions/{session_id}")
     def get_session_endpoint(session_id: str, request: Request) -> JSONResponse:
         service: GatewayService = request.app.state.gateway
+        if principal_required and not owned(session_id, request.state.principal):
+            return JSONResponse(status_code=403, content={"error_code": "OBJECT_ACCESS_DENIED"})
         status_code, body = service.get_session(session_id)
-        return JSONResponse(status_code=status_code, content=body)
+        return response(service, status_code, body)
+
+    @app.get("/v1/sessions/{session_id:path}/results")
+    def get_idempotency_result_endpoint(
+        session_id: str, request: Request, idempotency_key: str | None = None,
+    ) -> JSONResponse:
+        # Missing/empty keys are checked after the independent limiter, so malformed
+        # authenticated probes cannot avoid it through request-validation shortcuts.
+        status_code, body = gateway.get_idempotency_result(
+            session_id, idempotency_key, principal=getattr(request.state, "principal", None),
+        )
+        headers = {"Retry-After": str(body["retry_after_seconds"])} if status_code == 429 else None
+        # Authorization and masking used the same current-policy transaction snapshot.
+        return JSONResponse(status_code=status_code, content=body, headers=headers)
 
     @app.post("/v1/approvals/{approval_id}/decision")
     async def decide_approval_endpoint(
@@ -136,7 +211,21 @@ def create_app(
     @app.get("/v1/approvals/{approval_id}")
     def get_approval_endpoint(approval_id: str, request: Request) -> JSONResponse:
         service: GatewayService = request.app.state.gateway
+        conn = get_connection(config.db_path, read_only=True)
+        try:
+            row = conn.execute("SELECT session_id FROM approvals WHERE approval_id = ?", (approval_id,)).fetchone()
+        finally:
+            conn.close()
+        if principal_required and (row is None or not owned(row[0], request.state.principal)):
+            return JSONResponse(status_code=403, content={"error_code": "OBJECT_ACCESS_DENIED"})
+        if principal_required:
+            try:
+                authorize_tool_call(load_current_policy(config), request.state.principal["role"], "send_email")
+            except PolicyValidationError:
+                return JSONResponse(status_code=503, content={"error_code": "INVALID_POLICY"})
+            except AuthorizationError:
+                return JSONResponse(status_code=403, content={"error_code": "UNAUTHORIZED_TOOL"})
         status_code, body = service.get_approval(approval_id)
-        return JSONResponse(status_code=status_code, content=body)
+        return response(service, status_code, body)
 
     return app

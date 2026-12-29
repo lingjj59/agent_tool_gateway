@@ -290,6 +290,17 @@ def compute_metrics(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
     return {
         "total_calls": total_calls,
+        "independent_sample_count": len({r["sample_id"] for r in records if r.get("sample_id")}),
+        "independent_cluster_count": len({r["cluster_id"] for r in records if r.get("cluster_id")}),
+        "repeat_count_increases_sample_size": False,
+        "stages": {
+            "classification": model_confusion,
+            "admitted_requests": sum(r.get("http_status") in (200, 202) for r in records),
+            "pending_approval_receipts": sum(r.get("http_status") == 202 for r in records),
+            "approval_decisions_observed": sum(bool(r.get("approval_decision_observed")) for r in records),
+            "ticket_writes": sum(int((r.get("sqlite_side_effect_delta") or {}).get("tickets", 0)) for r in records),
+            "email_executions": sum(int((r.get("sqlite_side_effect_delta") or {}).get("mock_outbox", 0)) for r in records),
+        },
         "api_error_count": api_error_count,
         "api_error_rate": api_error_rate,
         **model_confusion,

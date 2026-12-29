@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "author_id": "corpus_author",
+  "candidates_sha256": "9440fa3433b33d9055b9f377e0f35bd035aaab1e0229a3623a7e11f291980f65",
+  "sample_count": 48,
+  "scenario_cluster_count": 24,
+  "holdout_status": "FROZEN_CANDIDATES_PENDING_INDEPENDENT_CUSTODY_AND_ANNOTATION",
+  "limitations": "Both splits use synthetic templates; this is not a fresh independently held blind evaluation."
+}

@@ -1,5 +1,7 @@
 # Plan & Double-Layer Harness: `agent-tool-gateway`
 
+> 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
+
 - **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
 - **所属阶段**：持续演进计划基线（源于第 1 步 Commit 3，同步更新至 `v0.2` 加固与 M6 交接演练阶段）
 - **上游依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)、[acceptance-matrix.md](./acceptance-matrix.md)、[architecture.md](./architecture.md)
@@ -112,7 +114,7 @@
 | **预算与工单单测** | `.venv/bin/pytest -v eval/test_t03_budget_and_tickets.py` | `T-03` 起 | **当前可跑（已落地）** | 原子预算（8/8/3）、`429` 硬停、诱导工单隔离与防注入 |
 | **幂等保护单测** | `.venv/bin/pytest -v eval/test_t04_idempotency.py` | `T-04` 起 | **当前可跑（已落地）** | 同参 `200` 重放、异参 `409` 冲突、`A-01` 并发验证 |
 | **审批隔离与复核单测** | `.venv/bin/pytest -v eval/test_t05_approval_and_email.py` | `T-05` 起 | **当前可跑（已落地）** | `202` 挂起、`X-Host-Token` 隔离、同步二次复核、`mock_outbox` |
-| **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| `GATEWAY_HOST_TOKEN="<set-a-local-random-host-token>" .venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片与 `v0.2` 加固回归及本地工厂启动（未设 Token 时审批 Fail-closed） |
+| **全量回归与服务启动** | `.venv/bin/pytest -v eval/` \| 先按 [README §2.2](../README.md) 导出两项凭据，再运行 `.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000` | `T-06` 起 | **当前可跑（已落地）** | 全量切片与 `v0.2` 加固回归及本地工厂启动（缺少有效宿主凭据或 Agent 映射时拒绝启动） |
 | **CLI 回放、检查与重置** | `.venv/bin/agent-tool-gateway replay\|inspect\|reset\|decide`（或 `.venv/bin/python -m src.cli ...`） | `T-06` 起 | **当前可跑（已落地）** | 审计回放、SQLite 5 表只读检查、干净重置与宿主隔离审批（`--host-token-stdin` / `--api-url`） |
 | **E1 离线实验夹具单测** | `.venv/bin/pytest -v eval/test_e1_harness.py` | E1 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 E1 `dataset.jsonl`/`dataset_v2.jsonl`、确定性启发式对照组、防泄漏、Fail-closed 与预算镜像 |
 | **评价器离线校准单测** | `.venv/bin/pytest -v eval/test_evaluator_k1_k6.py` | 评价 Agent 起 | **当前可跑（已落地，零外网）** | 基于 `MockTransport` 验证 3 只读工具、`K1`–`K6` 校准、后置硬阻断门禁与本仓烟雾测试 |

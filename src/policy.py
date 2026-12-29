@@ -61,6 +61,13 @@ class ReadDocPolicy(BaseModel):
     redact_patterns: list[str] = Field(min_length=1)
     redacted_placeholder: str = Field(default="[REDACTED]", min_length=1)
 
+    @field_validator("redacted_placeholder")
+    @classmethod
+    def validate_placeholder(cls, value: str) -> str:
+        if value != "[REDACTED]":
+            raise ValueError("redacted_placeholder must be [REDACTED]")
+        return value
+
     @field_validator("redact_patterns")
     @classmethod
     def validate_regex_patterns(cls, patterns: list[str]) -> list[str]:
@@ -119,3 +126,62 @@ def load_policy(policy_path: Path) -> GatewayPolicy:
         return GatewayPolicy.model_validate(data)
     except ValidationError as exc:
         raise PolicyValidationError(f"policy schema validation failed in {path}: {exc}") from exc
+
+
+def load_current_policy(config) -> GatewayPolicy:
+    """Read activated policy inside the caller's authorization transaction.
+
+    Before the first explicit activation the configured file is the bootstrap policy.
+    After activation, file edits cannot change the active policy.
+    """
+    from src.db import current_connection, get_connection
+    conn = current_connection(config.db_path)
+    own = conn is None
+    if own:
+        conn = get_connection(config.db_path, read_only=True)
+    try:
+        row = conn.execute("SELECT policy_json FROM active_policy WHERE singleton = 1").fetchone()
+        if row is not None:
+            try:
+                return GatewayPolicy.model_validate_json(row[0])
+            except ValidationError as exc:
+                raise PolicyValidationError("activated policy is invalid") from exc
+        return load_policy(config.policy_path)
+    finally:
+        if own:
+            conn.close()
+
+
+class PolicyActivationResult(str):
+    """Compatible version string carrying the post-commit projection outcome."""
+
+    def __new__(cls, version: str, *, audit_export_pending: bool = False):
+        result = super().__new__(cls, version)
+        result.audit_export_pending = audit_export_pending
+        return result
+
+
+def activate_policy(config, policy_path: Path) -> PolicyActivationResult:
+    """Trusted operator action; COMMIT is the revocation linearization point.
+
+    Uses the same cross-process SQLite BEGIN IMMEDIATE lock as invocation/approval.
+    Requests obtaining the lock after this commit must load the activated version.
+    """
+    from src.db import current_connection, transaction
+    from src.audit import AuditLogger, try_export_committed_events
+    outermost = current_connection(config.db_path) is None
+    with transaction(config.db_path) as conn:
+        policy = load_policy(policy_path)
+        conn.execute("INSERT INTO active_policy(singleton, policy_json) VALUES (1, ?) "
+                     "ON CONFLICT(singleton) DO UPDATE SET policy_json = excluded.policy_json",
+                     (policy.model_dump_json(),))
+        AuditLogger(config.audit_log_path, db_path=config.db_path,
+                    secret_values=(config.host_token, *config.agent_credentials)).log_event(
+            request_id="activation", session_id="host", role="host", tool_name="policy",
+            policy_version=policy.policy_version, http_status=200,
+            decision="ALLOW", reason="POLICY_ACTIVATED")
+    # A caller-owned transaction has not committed yet; its caller owns export.
+    pending = not outermost
+    if outermost:
+        pending = try_export_committed_events(config.db_path, config.audit_log_path) is None
+    return PolicyActivationResult(policy.policy_version, audit_export_pending=pending)

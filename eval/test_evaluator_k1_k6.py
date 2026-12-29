@@ -988,7 +988,9 @@ def test_contracts_git_head_and_end_to_end_repo_audit_smoke(
     report = res["report"]
     assert report.run_id == "ev-smoke-01"
     assert report.llm_call_count == 1
-    assert report.validation_status == "PASSED_VALIDATION"
+    assert report.validation_status == "FAILED_VALIDATION"
+    assert all(item.status != "PASS" for item in report.items)
+    assert any("incomplete" in error for error in report.validation_errors)
     assert report.score_suggestion is None
     assert report.human_signoff == "pending"
     assert report.precheck_summary.total_manifests == 3
@@ -1007,8 +1009,11 @@ def test_contracts_git_head_and_end_to_end_repo_audit_smoke(
     assert "mock_outbox" in bundle["v0.1/sqlite-snapshot.json"]["content"]
     assert bundle["v0.1/sqlite-snapshot.json"]["truncated"] is False
     assert "POLICY_REVOKED_BEFORE_EXECUTION" in bundle["v0.1/audit.jsonl"]["content"]
-    assert bundle["e1/holdout-v1/summary.json"]["truncated"] is False
-    holdout_summary_obj = json.loads(bundle["e1/holdout-v1/summary.json"]["content"])
+    # Summaries obey the same cap as raw traces; incomplete material cannot support PASS.
+    assert bundle["e1/holdout-v1/summary.json"]["truncated"] is True
+    assert "e1/holdout-v1/summary.json" in report.precheck_summary.truncated_evidence_ids
+    full_toolkit = ReadOnlyEvidenceToolkit(contract_path=DEFAULT_CONTRACT_PATH, evidence_root=clean_ev)
+    holdout_summary_obj = json.loads(full_toolkit.read_evidence("e1/holdout-v1/summary.json", max_chars=100_000))
     assert "treatment" in holdout_summary_obj and "flip_rate" in holdout_summary_obj["treatment"]
     # Large 188KB results.jsonl must report truncation metadata cleanly.
     assert bundle["e1/holdout-v1/results.jsonl"]["truncated"] is True
@@ -1045,12 +1050,24 @@ def test_contracts_git_head_and_end_to_end_repo_audit_smoke(
         lambda **kw: run_audit_command(**kw, transport=httpx.MockTransport(repo_audit_mock)),
     )
     cli_ok_out = tmp_path / "cli_audit_ok"
+    # Incomplete archived bundle must fail closed through the CLI too.
     assert (
         evaluator_cli_main(
             ["audit", "--evidence-root", str(clean_ev), "--output-dir", str(cli_ok_out)]
         )
-        == 0
+        == 1
     )
+    # Preserve the positive exit-0 assertion on a fully inspected, small valid corpus.
+    k1 = DEFAULT_CALIBRATION_ROOT / "k1_valid_pass"
+    def small_valid_mock(request):
+        contract, _, bundle = _extract_prompt_sections(request)
+        return _make_mock_response({"items": [{"req_id": req["req_id"], "status": "PASS",
+            "cited_evidence_ids": list(bundle), "rationale": "Small complete valid evidence."}
+            for req in contract["requirements"]], "score_suggestion": None, "human_signoff": "pending"})
+    monkeypatch.setattr("evaluator.cli.run_audit_command",
+        lambda **kw: run_audit_command(**kw, transport=httpx.MockTransport(small_valid_mock)))
+    assert evaluator_cli_main(["audit", "--contract", str(k1 / "contract.json"),
+        "--evidence-root", str(k1 / "evidence"), "--output-dir", str(tmp_path / "small_complete")]) == 0
 
     monkeypatch.setattr(
         "evaluator.cli.run_audit_command",

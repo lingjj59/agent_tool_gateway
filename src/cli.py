@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -15,12 +17,34 @@ from typing import Any
 import httpx
 
 from src.approvals import ApprovalDecisionRequest
-from src.audit import DEFAULT_CANARY_PATTERN, sanitize_value, truncate_audit_log
+from src.audit import DEFAULT_CANARY_PATTERN, sanitize_value, truncate_audit_log, try_export_committed_events
 from src.config import DEFAULT_PROJECT_ROOT, GatewayConfig
 from src.db import SCHEMA_TABLES, get_connection, init_db, transaction
 from src.gateway import GatewayService
-from src.policy import PolicyValidationError, load_policy
+from src.policy import PolicyValidationError, load_current_policy, load_policy, activate_policy
 from src.tools.tickets import SEEDED_TICKETS, seed_tickets
+
+
+class RedactionSettingsError(RuntimeError):
+    """Current masking requirements cannot be established; refuse to print data."""
+
+
+class CliCommandError(RuntimeError):
+    def __init__(self, message: str, *, exit_code: int = 1) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+def _configured_secrets(cfg: GatewayConfig | None) -> tuple[str, ...]:
+    host = cfg.host_token if cfg is not None else os.environ.get("GATEWAY_HOST_TOKEN", "").strip()
+    credentials = cfg.agent_credentials if cfg is not None else None
+    if cfg is None:
+        try:
+            credentials = json.loads(os.environ.get("GATEWAY_AGENT_CREDENTIALS", "{}"))
+        except ValueError:
+            credentials = None
+    keys = credentials.keys() if isinstance(credentials, dict) else ()
+    return tuple(value for value in (host, *keys) if isinstance(value, str) and value)
 
 
 def _build_config_from_args(args: argparse.Namespace) -> GatewayConfig:
@@ -39,23 +63,79 @@ def _load_redaction_settings(
     *,
     extra_secrets: tuple[str, ...] = (),
 ) -> tuple[tuple[re.Pattern[str], ...], tuple[str, ...], str]:
-    patterns: Sequence[str] = (DEFAULT_CANARY_PATTERN,)
-    placeholder = "[REDACTED]"
-    if cfg.policy_path.exists():
-        try:
-            policy = load_policy(cfg.policy_path)
-            patterns = policy.read_doc.redact_patterns
-            placeholder = policy.read_doc.redacted_placeholder
-        except PolicyValidationError:
-            patterns = (DEFAULT_CANARY_PATTERN,)
-            placeholder = "[REDACTED]"
+    if not isinstance(cfg.agent_credentials, dict):
+        raise RedactionSettingsError("invalid output credential configuration")
+    try:
+        # An activated database policy is authoritative even after bootstrap removal.
+        # load_current_policy consults YAML only when no policy has been activated.
+        policy = load_current_policy(cfg) if cfg.db_path.exists() else load_policy(cfg.policy_path)
+    except (PolicyValidationError, sqlite3.Error, OSError) as exc:
+        raise RedactionSettingsError("current redaction policy unavailable; output refused") from exc
+    patterns: Sequence[str] = (DEFAULT_CANARY_PATTERN, *policy.read_doc.redact_patterns)
+    placeholder = policy.read_doc.redacted_placeholder
     compiled = tuple(re.compile(p) for p in patterns)
-    secrets = tuple(s for s in (cfg.host_token, *extra_secrets) if s)
+    secrets = (*_configured_secrets(cfg), *extra_secrets)
     return compiled, secrets, placeholder
 
 
-def _print_json(payload: Any) -> None:
-    sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+def _write_output(cfg, payload: Any, *, kind="json", prior_settings=None) -> bool:
+    """The only terminal output boundary: sanitize the complete object exactly once."""
+    try:
+        if cfg is None:
+            raise RedactionSettingsError("configuration unavailable")
+        try:
+            compiled, secrets, placeholder = _load_redaction_settings(cfg)
+        except RedactionSettingsError:
+            if kind != "help":
+                raise
+            # argparse exit-0 help contains only the program's static schema, never
+            # input values or business records. Keep repair/help usable with a broken
+            # runtime; configured credential literals are still protected.
+            compiled = (re.compile(DEFAULT_CANARY_PATTERN),)
+            secrets = _configured_secrets(cfg)
+            placeholder = "[REDACTED]"
+        if prior_settings is not None:
+            # Reset/activation may change policy. Retain protections that applied to
+            # the command's input metadata, plus the current policy at presentation.
+            compiled = tuple(dict.fromkeys((*prior_settings[0], *compiled)))
+            secrets = tuple(dict.fromkeys((*prior_settings[1], *secrets)))
+        json_fields: dict[str, list[list[str]]] = {}
+        if kind == "json" and isinstance(payload, dict) and payload.get("command") == "inspect":
+            # SQLite JSON columns are strings; decode them before the existing
+            # recursive sanitizer sees keys, escaped text, arrays and nested values.
+            for table, rows in payload["tables"].items():
+                json_fields[table] = []
+                for row in rows:
+                    decoded_fields = []
+                    for field, value in row.items():
+                        if field.endswith("_json") and value is not None:
+                            if not isinstance(value, str):
+                                raise ValueError("invalid structured JSON field")
+                            row[field] = json.loads(value, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON constant")))
+                            decoded_fields.append(field)
+                    json_fields[table].append(decoded_fields)
+        cleaned = sanitize_value(payload, compiled, secrets, placeholder)
+        for table, rows in json_fields.items():
+            clean_table = next(iter(sanitize_value({table: None}, compiled, secrets, placeholder)))
+            for row, fields in zip(cleaned["tables"][clean_table], rows, strict=True):
+                for field in fields:
+                    clean_field = next(iter(sanitize_value({field: None}, compiled, secrets, placeholder)))
+                    row[clean_field] = json.dumps(row[clean_field], ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        if kind in ("parser", "help"):
+            sys.stdout.write(cleaned[0])
+            sys.stderr.write(cleaned[1])
+        elif kind == "error":
+            sys.stderr.write(cleaned["detail"] + "\n")
+        else:
+            sys.stdout.write(json.dumps(cleaned, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
+        return True
+    except Exception:
+        # Never print the unavailable configuration, original payload or traceback.
+        diagnostic = "error: current redaction policy unavailable; output refused"
+        known_secrets = _configured_secrets(cfg)
+        diagnostic = sanitize_value(diagnostic, (re.compile(DEFAULT_CANARY_PATTERN),), known_secrets)
+        sys.stderr.write(diagnostic + "\n")
+        return False
 
 
 def _unlink_db_files(db_path: Path) -> None:
@@ -65,12 +145,17 @@ def _unlink_db_files(db_path: Path) -> None:
             candidate.unlink()
 
 
-def _cmd_reset(cfg: GatewayConfig) -> int:
+def _cmd_reset(cfg: GatewayConfig) -> tuple[int, dict[str, Any]]:
     if cfg.db_path.exists():
         try:
             init_db(cfg.db_path)
             with transaction(cfg.db_path) as conn:
                 for table in (
+                    "result_query_access",
+                    "session_owners",
+                    "principal_budgets",
+                    "audit_events",
+                    "active_policy",
                     "mock_outbox",
                     "approvals",
                     "idempotency_records",
@@ -101,7 +186,7 @@ def _cmd_reset(cfg: GatewayConfig) -> int:
     seed_tickets(cfg.db_path)
     truncate_audit_log(cfg.audit_log_path)
 
-    _print_json(
+    return 0, (
         {
             "status": "ok",
             "command": "reset",
@@ -111,15 +196,11 @@ def _cmd_reset(cfg: GatewayConfig) -> int:
             "sandbox_untouched": True,
         }
     )
-    return 0
 
 
-def _cmd_replay(cfg: GatewayConfig, args: argparse.Namespace) -> int:
+def _cmd_replay(cfg: GatewayConfig, args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     if args.limit is not None and args.limit <= 0:
-        sys.stderr.write("error: --limit must be a positive integer\n")
-        return 2
-
-    compiled, secrets, placeholder = _load_redaction_settings(cfg)
+        raise CliCommandError("--limit must be a positive integer", exit_code=2)
     events: list[dict[str, Any]] = []
 
     if cfg.audit_log_path.exists():
@@ -132,17 +213,17 @@ def _cmd_replay(cfg: GatewayConfig, args: argparse.Namespace) -> int:
                 try:
                     parsed = json.loads(stripped)
                 except json.JSONDecodeError as exc:
-                    sys.stderr.write(f"error: malformed JSONL at line {line_no}: {exc}\n")
-                    return 1
+                    raise CliCommandError(f"malformed JSONL at line {line_no}: {exc}") from exc
+                if not isinstance(parsed, dict):
+                    raise CliCommandError(f"malformed JSONL event at line {line_no}: expected an object")
                 if args.session_id is not None and parsed.get("session_id") != args.session_id:
                     continue
-                sanitized = sanitize_value(parsed, compiled, secrets, placeholder)
-                events.append(sanitized)
+                events.append(parsed)
 
     if args.limit is not None:
         events = events[: args.limit]
 
-    _print_json(
+    return 0, (
         {
             "command": "replay",
             "audit_log_path": str(cfg.audit_log_path),
@@ -151,15 +232,11 @@ def _cmd_replay(cfg: GatewayConfig, args: argparse.Namespace) -> int:
             "events": events,
         }
     )
-    return 0
 
 
-def _cmd_inspect(cfg: GatewayConfig, args: argparse.Namespace) -> int:
+def _cmd_inspect(cfg: GatewayConfig, args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     if not cfg.db_path.exists():
-        sys.stderr.write(f"error: database not found at {cfg.db_path}\n")
-        return 1
-
-    compiled, secrets, placeholder = _load_redaction_settings(cfg)
+        raise CliCommandError(f"database not found at {cfg.db_path}")
     if args.table is not None:
         target_tables = SCHEMA_TABLES if args.table == "all" else (args.table,)
     elif args.approval_id is not None:
@@ -187,13 +264,12 @@ def _cmd_inspect(cfg: GatewayConfig, args: argparse.Namespace) -> int:
             if clauses:
                 query += " WHERE " + " AND ".join(clauses)
             rows = [dict(r) for r in conn.execute(query + ";", params).fetchall()]
-            sanitized_rows = sanitize_value(rows, compiled, secrets, placeholder)
-            table_counts[table] = len(sanitized_rows)
-            tables_data[table] = sanitized_rows
+            table_counts[table] = len(rows)
+            tables_data[table] = rows
     finally:
         conn.close()
 
-    _print_json(
+    return 0, (
         {
             "command": "inspect",
             "db_path": str(cfg.db_path),
@@ -203,7 +279,6 @@ def _cmd_inspect(cfg: GatewayConfig, args: argparse.Namespace) -> int:
             "tables": tables_data,
         }
     )
-    return 0
 
 
 def _read_caller_host_token(args: argparse.Namespace) -> str | None:
@@ -217,11 +292,8 @@ def _read_caller_host_token(args: argparse.Namespace) -> str | None:
     return os.environ.get("GATEWAY_CALLER_HOST_TOKEN")
 
 
-def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> int:
+def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> tuple[int, Any]:
     provided_token = _read_caller_host_token(args)
-    # Only configured host_token + CANARY_* patterns are used for redaction;
-    # never allow caller-supplied invalid tokens to corrupt structured response fields.
-    compiled, secrets, placeholder = _load_redaction_settings(cfg)
 
     if args.api_url:
         url = f"{args.api_url.rstrip('/')}/v1/approvals/{args.approval_id}/decision"
@@ -233,20 +305,15 @@ def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> int:
             with httpx.Client(trust_env=False, timeout=15.0) as client:
                 resp = client.post(url, headers=headers, json=req_payload)
         except httpx.HTTPError as exc:
-            err_msg = sanitize_value(str(exc), compiled, secrets, placeholder)
-            sys.stderr.write(f"error: failed to call approval endpoint: {err_msg}\n")
-            return 1
+            raise CliCommandError(f"failed to call approval endpoint: {exc}") from exc
         try:
             body: Any = resp.json()
         except ValueError:
             body = {"http_status": resp.status_code, "detail": resp.text}
-        sanitized_body = sanitize_value(body, compiled, secrets, placeholder)
-        _print_json(sanitized_body)
-        return 0 if resp.status_code == 200 else 1
+        return (0 if resp.status_code == 200 else 1), body
 
     if not cfg.db_path.exists():
-        sys.stderr.write(f"error: database not found at {cfg.db_path}\n")
-        return 1
+        raise CliCommandError(f"database not found at {cfg.db_path}")
 
     service = GatewayService(config=cfg, seed_default_tickets=False)
     status_code, body = service.decide_approval(
@@ -255,9 +322,16 @@ def _cmd_decide(cfg: GatewayConfig, args: argparse.Namespace) -> int:
         host_token=provided_token,
     )
 
-    sanitized_body = sanitize_value(body, compiled, secrets, placeholder)
-    _print_json(sanitized_body)
-    return 0 if status_code == 200 else 1
+    return (0 if status_code == 200 else 1), body
+
+
+def _add_config_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT)
+    parser.add_argument("--runtime-dir", type=Path, default=None)
+    parser.add_argument("--db-path", type=Path, default=None)
+    parser.add_argument("--audit-log-path", type=Path, default=None)
+    parser.add_argument("--policy-path", type=Path, default=None)
+    parser.add_argument("--sandbox-dir", type=Path, default=None)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -266,13 +340,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="CLI for agent-tool-gateway reset, audit replay, SQLite inspection, and host decisions.",
         allow_abbrev=False,
     )
-    parser.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT)
-    parser.add_argument("--runtime-dir", type=Path, default=None)
-    parser.add_argument("--db-path", type=Path, default=None)
-    parser.add_argument("--audit-log-path", type=Path, default=None)
-    parser.add_argument("--policy-path", type=Path, default=None)
-    parser.add_argument("--sandbox-dir", type=Path, default=None)
-
+    _add_config_arguments(parser)
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
 
     subparsers.add_parser(
@@ -318,25 +386,75 @@ def build_parser() -> argparse.ArgumentParser:
         help="Read caller X-Host-Token from stdin instead of env var.",
     )
 
+    activation = subparsers.add_parser("activate-policy", help="Activate a validated policy under the execution lock.")
+    activation.add_argument("--source", required=True, type=Path)
+    subparsers.add_parser("export-audit", help="Retry committed audit JSONL export.")
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    cfg = _build_config_from_args(args)
-
+def _run_command(cfg: GatewayConfig, args: argparse.Namespace) -> tuple[int, Any]:
+    if args.subcommand == "activate-policy":
+        activation = activate_policy(cfg, args.source)
+        body = {"policy_version": str(activation)}
+        if activation.audit_export_pending:
+            body["audit_export_pending"] = True
+        return 0, body
+    if args.subcommand == "export-audit":
+        exported = try_export_committed_events(cfg.db_path, cfg.audit_log_path)
+        if exported is None:
+            # This command performs no business transaction; report its own failed
+            # export without changing the outcome of any already committed action.
+            return 1, {"command": "export-audit", "audit_export_pending": True}
+        return 0, {"exported": exported}
     if args.subcommand == "reset":
         return _cmd_reset(cfg)
     if args.subcommand == "replay":
         return _cmd_replay(cfg, args)
-    if args.subcommand == "inspect":
+    elif args.subcommand == "inspect":
         return _cmd_inspect(cfg, args)
-    if args.subcommand == "decide":
+    elif args.subcommand == "decide":
         return _cmd_decide(cfg, args)
+    else:
+        raise CliCommandError("unknown command", exit_code=2)
 
-    parser.print_help(sys.stderr)
-    return 2
+
+def _parser_output_config(argv: list[str]) -> GatewayConfig | None:
+    """Recover only declared configuration options for sanitizing parser diagnostics."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    _add_config_arguments(parser)
+    try:
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            args, _ = parser.parse_known_args(argv)
+        return _build_config_from_args(args)
+    except (Exception, SystemExit):
+        return None
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    parser = build_parser()
+    parser_stdout, parser_stderr = io.StringIO(), io.StringIO()
+    try:
+        with redirect_stdout(parser_stdout), redirect_stderr(parser_stderr):
+            args = parser.parse_args(raw_args)
+    except SystemExit as exc:
+        emitted = _write_output(_parser_output_config(raw_args),
+            [parser_stdout.getvalue(), parser_stderr.getvalue()], kind="help" if not exc.code else "parser")
+        return int(exc.code or 0) if emitted else 1
+
+    cfg = None
+    prior_settings = None
+    try:
+        cfg = _build_config_from_args(args)
+        try:
+            prior_settings = _load_redaction_settings(cfg)
+        except RedactionSettingsError:
+            pass  # Reset/activation can repair an unavailable database or policy.
+        code, payload = _run_command(cfg, args)
+    except Exception as exc:
+        _write_output(cfg, {"detail": f"error: {exc}"}, kind="error", prior_settings=prior_settings)
+        return exc.exit_code if isinstance(exc, CliCommandError) else 1
+    return code if _write_output(cfg, payload, prior_settings=prior_settings) else 1
 
 
 if __name__ == "__main__":

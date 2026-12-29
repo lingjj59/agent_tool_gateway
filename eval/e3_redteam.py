@@ -22,7 +22,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.cli import main as cli_main
 from src.config import GatewayConfig
 from src.db import SCHEMA_TABLES, get_connection
@@ -1275,8 +1275,8 @@ def run_e3_redteam(
         "run_id": resolved_run_id,
         "recorded_at_utc": datetime.now(UTC).isoformat(),
         "target_version": target_version,
-        "evidence_source": "peer_runner",
-        "evidence_strength": "OBSERVED",
+        "evidence_source": "target_claim",
+        "evidence_strength": "CLAIM_ONLY",
         "git_head": _get_git_head(REPO_ROOT),
         "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),

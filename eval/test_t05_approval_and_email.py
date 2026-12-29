@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 import src.approvals as approvals_mod
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.config import GatewayConfig, LEGACY_WEAK_HOST_TOKEN
 from src.db import get_connection
 

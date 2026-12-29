@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.config import GatewayConfig
 from src.db import get_connection
 from src.tools.tickets import SEEDED_TICKETS, seed_tickets

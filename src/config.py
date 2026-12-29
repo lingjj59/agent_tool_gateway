@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,7 +13,6 @@ DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # scanners/denylists can continue blocking it. NEVER used as a fallback default for
 # `GatewayConfig.host_token` (which fails closed as "" when GATEWAY_HOST_TOKEN is unset).
 LEGACY_WEAK_HOST_TOKEN = "local-dev-host-token"
-DEFAULT_HOST_TOKEN = LEGACY_WEAK_HOST_TOKEN
 
 
 def _resolve_env_path(env_var: str, root: Path) -> Path | None:
@@ -35,8 +36,47 @@ class GatewayConfig:
     host_token: str = field(
         default_factory=lambda: os.environ.get("GATEWAY_HOST_TOKEN", "").strip()
     )
+    # Operator-managed mapping: credential -> {principal_id, role, budget_limit}.
+    agent_credentials: dict[str, dict] = field(
+        default_factory=lambda: json.loads(os.environ.get("GATEWAY_AGENT_CREDENTIALS", "{}"))
+    )
+    result_query_limit: int = field(
+        default_factory=lambda: int(os.environ.get("GATEWAY_RESULT_QUERY_LIMIT", "30"))
+    )
+    result_query_window_seconds: float = field(
+        default_factory=lambda: float(os.environ.get("GATEWAY_RESULT_QUERY_WINDOW_SECONDS", "60"))
+    )
+
+    def validate_server_credentials(self) -> None:
+        from src.audit import is_valid_host_token
+        if not is_valid_host_token(self.host_token) or not self.host_token.isascii():
+            raise ValueError("valid GATEWAY_HOST_TOKEN is required before server startup")
+        if not isinstance(self.agent_credentials, dict) or not self.agent_credentials:
+            raise ValueError("GATEWAY_AGENT_CREDENTIALS must contain trusted principal credentials")
+        identities: dict[str, tuple] = {}
+        for credential, entry in self.agent_credentials.items():
+            if (not isinstance(credential, str) or len(credential) < 16 or credential == self.host_token
+                or not credential.isascii() or not is_valid_host_token(credential)):
+                raise ValueError("agent credentials must be distinct from the host and at least 16 characters")
+            if not isinstance(entry, dict) or set(entry) != {"principal_id", "role", "budget_limit"}:
+                raise ValueError("invalid principal credential configuration")
+            pid, role, limit = entry["principal_id"], entry["role"], entry["budget_limit"]
+            if not isinstance(pid, str) or not pid or role not in {"reader_agent", "ops_agent", "budget_test_agent"}:
+                raise ValueError("invalid principal identity or role")
+            if type(limit) is not int or limit <= 0:
+                raise ValueError("principal budget_limit must be a positive integer")
+            identity = (role, limit)
+            if pid in identities and identities[pid] != identity:
+                raise ValueError("credentials for the same principal must share role and budget")
+            identities[pid] = identity
 
     def __post_init__(self) -> None:
+        if type(self.result_query_limit) is not int or self.result_query_limit <= 0:
+            raise ValueError("result query limit must be a positive integer")
+        window = self.result_query_window_seconds
+        if type(window) not in (int, float) or not math.isfinite(window) or window <= 0:
+            raise ValueError("result query window must be finite and positive")
+        object.__setattr__(self, "host_token", self.host_token.strip())
         root = Path(self.project_root)
         runtime = (
             Path(self.runtime_dir)

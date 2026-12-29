@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.config import GatewayConfig
 from src.db import get_connection
 

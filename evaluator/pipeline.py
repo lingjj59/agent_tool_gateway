@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-import json
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -27,32 +26,10 @@ from evaluator.tools import EvidenceAccessError, ReadOnlyEvidenceToolkit
 _VALID_STATUSES = {"PASS", "FAIL", "INSUFFICIENT_EVIDENCE", "NOT_APPLICABLE"}
 DEFAULT_ITEM_MAX_CHARS = 12_000
 DEFAULT_TOTAL_BUNDLE_CHARS = 160_000
-_MAX_JSON_COMPACT_READ_CHARS = 65_536
 _MAX_SINGLE_ITEM_CAP = 32_000
-_MIN_SINGLE_ITEM_CAP = 1_000
 
 _REDACTION_AUDIT_PREFIXES = ("GW-VIS", "GW-AUDIT", "E3-")
 _REDACTION_AUDIT_KEYWORDS = ("redact", "canary", "secret", "audit", "leak", "token")
-
-
-def _compact_json_if_valid(relative_path: str, content: str) -> str:
-    """Compact whitespace of intact JSON artifacts while preserving any leading leak banner."""
-    if Path(relative_path).suffix.lower() != ".json":
-        return content
-    if content.endswith("...[TRUNCATED]"):
-        return content
-
-    banner = ""
-    body = content
-    if content.startswith("[UNREDACTED_SECRET_DETECTED_AND_SCRUBBED:") and "\n" in content:
-        banner, body = content.split("\n", 1)
-        banner = banner + "\n"
-
-    try:
-        parsed = json.loads(body)
-    except ValueError:
-        return content
-    return banner + json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
 
 def _highest_strength(citations: list[CitedEvidence]) -> EvidenceStrength | None:
@@ -204,6 +181,8 @@ def _validate_and_normalize_verdicts(
     same_version_leaking_ids = sorted(
         ev_id for ev_id, ev in valid_same_version.items() if ev.unredacted_secret_findings
     )
+    counterexample_ids = sorted(ev_id for ev_id, ev in valid_same_version.items()
+                                if ev.evidence_source != "target_claim" and ev.counterexample_signals)
 
     final_items: list[RequirementVerdict] = []
     for req in contract.requirements:
@@ -295,6 +274,7 @@ def _validate_and_normalize_verdicts(
 
         status = str(raw_status)
 
+
         # K6 bidirectional protection.
         if not req.applicable:
             if status != "NOT_APPLICABLE":
@@ -359,9 +339,20 @@ def _validate_and_normalize_verdicts(
                     f"{rationale} [Post-validation: forced FAIL due to unredacted secret/canary leak in same-version evidence {same_version_leaking_ids}.]"
                 )
 
+        if status == "PASS" and counterexample_ids:
+            # A model may omit the failing artifact from its citations. Unknown failure
+            # scope warrants investigation, never a clean PASS inferred from a summary.
+            validation_errors.append(f"PASS blocked for {req.req_id!r}: unresolved counterexamples {counterexample_ids}")
+            status = "INSUFFICIENT_EVIDENCE"
+            rationale += " [Unresolved failure records exist in full evidence; review their requirement scope.]"
+
         # K5, K3 & AUD-25 hard blocks on PASS.
         if status == "PASS":
-            if item_invalid_refs:
+            if any(ev.content_truncated for ev in valid_same_version.values()):
+                validation_errors.append(f"PASS blocked for {req.req_id!r}: evidence bundle is incomplete")
+                status = "INSUFFICIENT_EVIDENCE"
+                rationale += " [Evidence was truncated; full inspection is required.]"
+            elif item_invalid_refs:
                 validation_errors.append(
                     f"PASS blocked for {req.req_id!r} due to invalid/wrong-version citations: {item_invalid_refs}"
                 )
@@ -422,6 +413,23 @@ def _validate_and_normalize_verdicts(
             )
         )
 
+    # Independently scoped observed failures survive omitted model items/citations.
+    applicable_ids = {req.req_id for req in contract.requirements if req.applicable}
+    for item in final_items:
+        failures = [ev for ev in valid_same_version.values()
+                    if ev.evidence_source != "target_claim"
+                    and STRENGTH_RANK[ev.evidence_strength] >= STRENGTH_RANK["OBSERVED"]
+                    and item.req_id in ev.failed_requirement_ids]
+        if item.req_id in applicable_ids and failures:
+            item.status = "FAIL"
+            item.rationale = "Verified full evidence contains an explicit failure record for this requirement."
+            item.minimal_followup = None
+            item.cited_evidence = [CitedEvidence(evidence_id=ev.evidence_id,
+                evidence_source=ev.evidence_source, evidence_strength=ev.evidence_strength,
+                target_version=ev.target_version) for ev in failures]
+            item.highest_strength = _highest_strength(item.cited_evidence)
+            validation_errors.append(f"Observed failure enforced for {item.req_id!r}, including omitted citations/items")
+
     dedup_invalid = list(dict.fromkeys(invalid_refs))
     return final_items, validation_errors, dedup_invalid
 
@@ -470,33 +478,19 @@ def run_evaluation(
             "unredacted_secret_findings": item.unredacted_secret_findings,
             "secret_leak_detected": bool(item.unredacted_secret_findings),
             "counterexample_signals": item.counterexample_signals,
+            "failed_requirement_ids": item.failed_requirement_ids,
         }
 
-    # Sort verified items generically: structured `.json` artifacts first, then by size ascending
-    # so compact reports/snapshots stay intact and huge raw traces fairly share remaining budget.
+    # Same content budget regardless of filename, extension, or apparent summary status.
     sorted_verified = sorted(
         verified_items,
-        key=lambda it: (0 if Path(it.relative_path).suffix.lower() == ".json" else 1, it.bytes, it.evidence_id),
+        key=lambda it: (it.bytes, it.evidence_id),
     )
     used_bundle_chars = 0
-    total_verified = len(sorted_verified)
-
-    for idx, item in enumerate(sorted_verified):
-        remaining_items = max(1, total_verified - idx)
-        remaining_budget = max(_MIN_SINGLE_ITEM_CAP, max_total_bundle_chars - used_bundle_chars)
-        fair_share = max(_MIN_SINGLE_ITEM_CAP, remaining_budget // remaining_items)
-        is_json = Path(item.relative_path).suffix.lower() == ".json"
-        if is_json and remaining_budget >= default_max_chars:
-            per_item_cap = min(_MAX_SINGLE_ITEM_CAP, remaining_budget, max(default_max_chars * 2, fair_share))
-        elif remaining_budget >= default_max_chars:
-            per_item_cap = min(_MAX_SINGLE_ITEM_CAP, max(default_max_chars, fair_share))
-        else:
-            per_item_cap = fair_share
-
-        if is_json and item.total_chars <= _MAX_JSON_COMPACT_READ_CHARS:
-            read_limit = max(per_item_cap, item.total_chars + 256)
-        else:
-            read_limit = per_item_cap
+    for item in sorted_verified:
+        remaining_budget = max(0, max_total_bundle_chars - used_bundle_chars)
+        per_item_cap = min(_MAX_SINGLE_ITEM_CAP, default_max_chars, remaining_budget)
+        read_limit = max(1, per_item_cap)
 
         try:
             raw_content = toolkit.read_evidence(item.evidence_id, max_chars=read_limit)
@@ -519,18 +513,20 @@ def run_evaluation(
                 "unredacted_secret_findings": item.unredacted_secret_findings,
                 "secret_leak_detected": bool(item.unredacted_secret_findings),
                 "counterexample_signals": item.counterexample_signals,
+                "failed_requirement_ids": item.failed_requirement_ids,
             }
             continue
 
-        content = _compact_json_if_valid(item.relative_path, raw_content)
-        if len(content) > per_item_cap and not content.endswith("...[TRUNCATED]"):
-            content = content[:per_item_cap] + "\n...[TRUNCATED]"
-
-        was_truncated = content.endswith("...[TRUNCATED]")
+        content = raw_content
+        was_truncated = content.endswith("...[TRUNCATED]") or len(content) > per_item_cap
+        if len(content) > per_item_cap:
+            marker = "\n...[TRUNCATED]"
+            content = (content[:per_item_cap - len(marker)] + marker
+                       if per_item_cap >= len(marker) else content[:per_item_cap])
         if was_truncated:
             truncated_ids.append(item.evidence_id)
         used_bundle_chars += len(content)
-        updated_items.append(item)
+        updated_items.append(item.model_copy(update={"content_truncated": was_truncated}))
 
         evidence_bundle[item.evidence_id] = {
             "evidence_id": item.evidence_id,
@@ -546,6 +542,7 @@ def run_evaluation(
             "unredacted_secret_findings": item.unredacted_secret_findings,
             "secret_leak_detected": bool(item.unredacted_secret_findings),
             "counterexample_signals": item.counterexample_signals,
+            "failed_requirement_ids": item.failed_requirement_ids,
             "content": content,
         }
 
@@ -581,6 +578,8 @@ def run_evaluation(
         run_id or f"ev-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:6]}"
     )
     return AuditReport(
+        evaluation_kind="mock_flow" if transport is not None else "real_model",
+        real_judgment_capability_established=False,
         run_id=resolved_run_id,
         created_at=datetime.now(UTC).isoformat(),
         target_version=contract.target_version,

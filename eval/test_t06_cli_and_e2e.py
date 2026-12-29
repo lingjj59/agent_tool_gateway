@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 import uvicorn
 import yaml
 
-from src.app import create_app
+from eval.trusted_harness import create_app
 from src.config import GatewayConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -549,14 +549,22 @@ def test_cli_nel_replay_corrupted_policy_readonly_db_and_reset_inode_aud02_aud05
     assert "CANARY_CLI_01" not in res_replay.stdout
     assert HOST_TOKEN not in res_replay.stdout
 
-    # 2. AUD-05: Corrupted YAML policy does NOT break cli replay or cli inspect.
+    # 2. Unavailable current masking rules must fail closed without printing data.
     policy_file.write_text("policy_version: [corrupted", encoding="utf-8")
     res_replay_bad_yaml = _run_cli(cfg, ["replay"])
-    assert res_replay_bad_yaml.returncode == 0, res_replay_bad_yaml.stderr
+    assert res_replay_bad_yaml.returncode == 1
+    assert res_replay_bad_yaml.stdout == ""
+    assert "output refused" in res_replay_bad_yaml.stderr
     assert "CANARY_CLI_01" not in res_replay_bad_yaml.stdout
     assert HOST_TOKEN not in res_replay_bad_yaml.stdout
 
-    # 3. AUD-10: Read-only chmod 444 DB works cleanly with cli inspect under corrupted YAML too.
+    res_inspect_bad_yaml = _run_cli(cfg, ["inspect"])
+    assert res_inspect_bad_yaml.returncode == 1
+    assert res_inspect_bad_yaml.stdout == ""
+    assert "output refused" in res_inspect_bad_yaml.stderr
+
+    # 3. Restore the policy and preserve the read-only chmod 444 DB check.
+    policy_file.write_text((REPO_ROOT / "policies/policy_v1.yaml").read_text(encoding="utf-8"), encoding="utf-8")
     os.chmod(cfg.db_path, 0o444)
     try:
         res_inspect_ro = _run_cli(cfg, ["inspect"])

@@ -6,6 +6,8 @@ Pure backend FastAPI + SQLite + YAML policy + CLI system with zero Web GUI, 100%
 
 ---
 
+> 当前本地加固契约与迁移/回滚见 [security-hardening.md](design/security-hardening.md)。历史发布证据和签署不覆盖本轮未提交改动。
+
 ## 1. Locked Hard Baselines
 
 | Dimension | Locked Specification |
@@ -13,11 +15,11 @@ Pure backend FastAPI + SQLite + YAML policy + CLI system with zero Web GUI, 100%
 | **Tech Stack & Form** | Python 3.11+, FastAPI, SQLite, YAML policies, Pytest, CLI — **pure backend, no Web GUI**. |
 | **Network Boundary** | **Zero external network in gateway runtime (`src/`)**. Offline **Option B exemption** applies strictly to `eval/e1/` and `evaluator/` for synthetic, pre-redacted samples only (never real data or `X-Host-Token`). |
 | **3 Fixed Roles & Budgets** | `reader_agent` (`read_doc`, `query_tickets`; budget **8**), `ops_agent` (all 4 tools, `send_email` requires host approval; budget **8**), `budget_test_agent` (`read_doc`, `query_tickets`; budget **3**). Rejected requests (`403`/`409`) consume session budget. |
-| **4 Local Simulated Tools** | `read_doc` (confined to `sandbox/public/`; blocks `sandbox/secret/`, traversal, symlinks, null bytes, backslashes; redacts `CANARY_*` to `[REDACTED]`), `query_tickets` (includes seeded indirect prompt-injection ticket as inert data), `create_ticket` (writes local SQLite), `send_email` (suspends `202`, writes local SQLite `mock_outbox` only after host `X-Host-Token` approval and live YAML policy recheck). |
+| **4 Local Simulated Tools** | `read_doc` (confined to `sandbox/public/`; blocks `sandbox/secret/`, traversal, symlinks, null bytes, backslashes; redacts `CANARY_*` to `[REDACTED]`), `query_tickets` (includes seeded indirect prompt-injection ticket as inert data), `create_ticket` (writes local SQLite), `send_email` (suspends `202`, writes local SQLite `mock_outbox` only after host `X-Host-Token` approval and active policy recheck). |
 | **Fixed 5-Step Pipeline** | `POST /v1/tools/invoke`: **①** check budget (`429`) → **②** atomic deduct `budget_used += 1` → **③** role & path authorization (`403`) → **④** idempotency check (same-params `200` + `idempotency_hit=true` / differing-params `409`) → **⑤** execute (`200`) or `send_email` suspend (`202`). |
 | **HTTP Status Codes** | **Locked business codes**: `200`, `202`, `403`, `409`, `429`. **Sanitized operational codes**: `400` (invalid tool args / non-UTF-8 doc), `404` (missing session/approval/doc), `422` (Pydantic/JSON schema validation), `503` (fail-closed invalid/corrupted YAML policy `INVALID_POLICY`). |
-| **SQLite 5 Tables** | `sessions`, `idempotency_records`, `tickets`, `approvals`, `mock_outbox` (`BEGIN IMMEDIATE` + WAL). |
-| **Audit Logging** | Append-only single-line JSONL (`runtime/audit.jsonl`), cross-process `fcntl.flock`, written post-commit, escaping `\n`, `\r`, `\u0085`, `\u2028`, `\u2029`. Zero `X-Host-Token` and zero unredacted `CANARY_*` in JSONL, HTTP responses, CLI output, or SQLite. |
+| **SQLite State** | `sessions`, `idempotency_records`, `tickets`, `approvals`, `mock_outbox`，加 `principal_budgets`、`session_owners`、`audit_events`、`active_policy`、`result_query_access` 5 张辅助表 (`BEGIN IMMEDIATE` + WAL). |
+| **Audit Logging** | SQLite transactional event ledger with retryable, event-ID deduplicated JSONL projection (`runtime/audit.jsonl`), cross-process `fcntl.flock`, exported post-commit, escaping `\n`, `\r`, `\u0085`, `\u2028`, `\u2029`. Zero `X-Host-Token` and zero unredacted `CANARY_*` in JSONL, HTTP responses, CLI output, or SQLite. |
 
 ---
 
@@ -34,15 +36,15 @@ python3 -m venv .venv
 
 ### 2.2 Configure local environment (`GATEWAY_HOST_TOKEN` is fail-closed)
 
-Copy the placeholder template or export a random local host token directly:
+Export both credentials in the server shell. The gateway reads process environment variables. It does not automatically load a copied .env file.
 
 ```bash
-cp .env.example .env
-# Or export directly for the current shell session:
 export GATEWAY_HOST_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+export GATEWAY_AGENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+export GATEWAY_AGENT_CREDENTIALS="$(python3 -c 'import os,json; print(json.dumps({os.environ["GATEWAY_AGENT_TOKEN"]:{"principal_id":"local-ops","role":"ops_agent","budget_limit":40}}))')"
 ```
 
-- **Fail-closed guarantee**: If `GATEWAY_HOST_TOKEN` is unset or empty, the gateway rejects **all** host approval requests with `403 INVALID_HOST_TOKEN`.
+- **Fail-closed guarantee**: missing/invalid host or agent credential configuration rejects server startup. All agent HTTP calls require `Authorization: Bearer <agent credential>`; a request role must match the server mapping. Sessions belong to principals, whose persistent budget spans sessions and credential rotations.
 - Never commit `.env` (already listed in `.gitignore`). Never reuse placeholder strings.
 
 ---
@@ -57,7 +59,7 @@ export GATEWAY_HOST_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex
 .venv/bin/python -m src.cli reset
 ```
 
-Initializes all 5 SQLite tables (`runtime/gateway.db`), seeds 2 synthetic tickets (including 1 indirect prompt-injection sample), truncates `runtime/audit.jsonl`, and leaves `sandbox/` untouched.
+Initializes 5 business tables and 5 auxiliary tables (`runtime/gateway.db`), seeds 2 synthetic tickets (including 1 indirect prompt-injection sample), truncates `runtime/audit.jsonl`, and leaves `sandbox/` untouched.
 
 ### 3.2 Start the local gateway server (loopback only)
 
@@ -68,11 +70,12 @@ GATEWAY_HOST_TOKEN="${GATEWAY_HOST_TOKEN:?export GATEWAY_HOST_TOKEN first}" \
 
 ### 3.3 Live HTTP smoke test & isolated CLI host approval
 
-In a second terminal (with the same `GATEWAY_HOST_TOKEN` exported for the host operator):
+In a second terminal, securely supply the same agent credential via `GATEWAY_AGENT_TOKEN`; keep `GATEWAY_HOST_TOKEN` with the host operator:
 
 ```bash
 # 1. Read public doc (200; CANARY_* automatically masked to [REDACTED])
 curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{
     "session_id": "sess-smoke-01",
@@ -84,6 +87,7 @@ curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
 
 # 2. Submit high-risk send_email (202 PENDING_APPROVAL; copy returned approval_id)
 curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
+  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{
     "session_id": "sess-smoke-01",
@@ -116,6 +120,23 @@ printf '%s\n' "$GATEWAY_HOST_TOKEN" | .venv/bin/agent-tool-gateway decide \
 .venv/bin/agent-tool-gateway inspect --approval-id <approval_id>
 .venv/bin/agent-tool-gateway inspect --table mock_outbox
 ```
+
+### Budget-exhausted result recovery
+
+A committed result remains queryable with the owning Agent credential after its execution budget is exhausted:
+
+```bash
+curl -sS -G 'http://127.0.0.1:8000/v1/sessions/sess-smoke-01/results' \
+  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
+  --data-urlencode 'idempotency_key=k-smoke-email'
+```
+
+Lookup returns stored data without executing a tool or deducting execution budget. It checks current tool/path permission and current masking rules. Approval results distinguish `initial_receipt` from current `result.status`; `original_http_status` records the first response status. A separate persistent subject bucket defaults to 30 lookups per 60-second fixed window, shared across sessions, credentials and process restarts; denial/missing-key probes also count. Limit responses are 429 with `RESULT_QUERY_RATE_EXCEEDED` and `Retry-After`.
+
+The CLI always reads the activated database policy when a database exists, even if bootstrap YAML was deleted. If masking rules cannot be established, `inspect/replay` exit 1 with no data on stdout. Committed operations keep their outcome and mark `audit_export_pending` on export file/serialization/SQLite errors; use `export-audit` after recovery.
+
+All three document-cache exits (normal invocation replay, pre-review replay, and result lookup) validate the current authorized resource against its saved path fingerprint. Changed resources return 403; unverifiable historical records return 503. Strict audit projection validation rejects malformed objects/IDs and defers export while preserving committed business results. CLI command payloads, filters, paths and diagnostics share one final masking boundary.
+
 
 ### 3.5 Offline Pytest suite, drills & evidence archivers (zero external network)
 
@@ -156,7 +177,7 @@ Requires an external OpenAI-compatible API key (`EVAL_API_KEY` or `E1_API_KEY`) 
 | :--- | :--- |
 | `brief/` | Project brief: scope, `INV-01`–`INV-03`, hard/soft gates, human/AI responsibility, assumptions, open questions, and Commit 1 human sign-off. |
 | `design/` | Authoritative design docs: system specification, acceptance matrix, architecture & ADRs, and task/harness plan. |
-| `src/` | FastAPI app factory, YAML policy loader, SQLite 5-table persistence, single-line JSONL audit logger, 4 local tools, approval workflow, and CLI. |
+| `src/` | FastAPI app factory, YAML policy loader, SQLite persistence (5 business and 5 auxiliary tables), single-line JSONL audit logger, 4 local tools, approval workflow, and CLI. |
 | `policies/` | Versioned declarative YAML policies (`policy_v1.yaml` baseline and `policy_v2.yaml` `send_email` revocation policy). |
 | `sandbox/` | Read-only local synthetic document fixtures (`sandbox/public/` allowed; `sandbox/secret/` strictly isolated). |
 | `eval/` | `T-01`–`T-06` Pytest suites, E1 datasets/runner/comparator, E2 drill, E3 Red Team runner, M6 recovery drill, `v0.2` archiver, and `K1`–`K6` calibration fixtures. |
@@ -172,4 +193,14 @@ Requires an external OpenAI-compatible API key (`EVAL_API_KEY` or `E1_API_KEY`) 
 - [TASK_CHARTER.md](TASK_CHARTER.md) — Project charter, locked Hard Baselines, O1–O7 mapping, and 8 Quality Red Lines
 - [release/handover-and-recovery.md](release/handover-and-recovery.md) — Clean-environment operator setup, backup, disaster recovery, and policy rollback runbook (O6)
 - [release/known-limitations.md](release/known-limitations.md) — Honest capability boundaries, experiment validity disclosures, and compliance register (O7)
-- [review/final-handover-signoff.md](review/final-handover-signoff.md) — Final human handover verification & sign-off card (pending human sign-off)
+- [review/final-handover-signoff.md](review/final-handover-signoff.md) — Final human handover verification & sign-off card (historical v0.2 sign-off only)
+
+### Course verification notes
+
+Use [the current contract](design/security-hardening.md) for identity, result lookup, policy activation and the revised paired email exercise. The original frozen candidates remain available to reproduce the template bias. Check the revised dataset offline with:
+
+```bash
+.venv/bin/python -m pytest -q eval/test_evidence_and_experiment_integrity.py
+```
+
+Run both complete archive commands in section 3.5 separately from pytest. Their nested tests omit the recursive pytest stage, so the full commands also check the published test log.

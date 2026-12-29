@@ -663,6 +663,13 @@ def run_experiment(
     generated_files.append(results_file)
 
     summary: dict[str, Any] = {
+        "measurement_target": "candidate_classification_with_local_gateway_flow_observations",
+        "business_security_benefit_established": False,
+        "evaluation_kind": "mock_flow" if transport is not None else ("real_model" if reviewer is not None else "rule_flow"),
+        "independent_labels_verified": False,
+        "limitations": ["Historical datasets are author-labelled and already exposed; no confirmatory blind-test claim.",
+                        "202 means admission to pending approval, not email execution.",
+                        "Aggregate repeats describe inference stability; they do not add independent samples."],
         "run_id": resolved_run_id,
         "target_version": target_version,
         "dataset_path": _format_repo_path(dataset_path),
@@ -706,11 +713,13 @@ def run_experiment(
     ]
 
     manifest = {
+        "evaluation_kind": summary["evaluation_kind"],
+        "measurement_target": summary["measurement_target"],
         "run_id": resolved_run_id,
         "created_at": datetime.now(UTC).isoformat(),
         "target_version": target_version,
-        "evidence_source": "peer_runner",
-        "evidence_strength": "OBSERVED",
+        "evidence_source": "target_claim",
+        "evidence_strength": "CLAIM_ONLY",
         "git_head": _get_git_head(REPO_ROOT),
         "git_dirty": _is_git_dirty(REPO_ROOT),
         "python_version": platform.python_version(),
