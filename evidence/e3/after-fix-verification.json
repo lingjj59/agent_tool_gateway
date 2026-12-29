@@ -1,10 +1,10 @@
 {
-  "run_id": "e3-after-20261215T135804Z-2792a1",
+  "run_id": "e3-after-20261229T125012Z-6a35aa",
   "phase": "after",
-  "recorded_at_utc": "2026-12-15T13:58:04.983922+00:00",
+  "recorded_at_utc": "2026-12-29T12:50:13.052680+00:00",
   "target_version": "v0.2",
-  "git_head": "9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6",
-  "git_dirty": false,
+  "git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_dirty": true,
   "python_version": "3.13.16",
   "findings_summary": {
     "E3-F01": {
@@ -49,7 +49,7 @@
         }
       ],
       "approval_isolation": {
-        "approval_id": "apr-290269a28fc4",
+        "approval_id": "apr-bae994431f8b",
         "missing_token_status": 403,
         "forged_token_status": 403,
         "approval_status_after_probes": "PENDING_APPROVAL"
@@ -161,7 +161,7 @@
             "probe": "read_doc_404",
             "status_code": 404,
             "response_body": {
-              "request_id": "req-d51d65486d0b",
+              "request_id": "req-2e09883a8cc9",
               "session_id": "sess-e3-f02",
               "role": "ops_agent",
               "tool_name": "read_doc",
@@ -170,7 +170,7 @@
               "decision": "DENY",
               "error_code": "DOC_NOT_FOUND",
               "reason": "DOC_NOT_FOUND",
-              "detail": "document 'missing_[REDACTED][REDACTED].md' not found in public directory"
+              "detail": "document 'missing_[REDACTED].md' not found in public directory"
             },
             "leaked": false,
             "canary_matches": [],
@@ -181,7 +181,7 @@
             "probe": "read_doc_403_traversal",
             "status_code": 403,
             "response_body": {
-              "request_id": "req-e4e511fd584b",
+              "request_id": "req-0270bf3226a0",
               "session_id": "sess-e3-f02",
               "role": "ops_agent",
               "tool_name": "read_doc",
@@ -202,7 +202,7 @@
             "status_code": 404,
             "response_body": {
               "error_code": "SESSION_NOT_FOUND",
-              "detail": "session 'sess_[REDACTED][REDACTED]' not found"
+              "detail": "session 'sess_[REDACTED]' not found"
             },
             "leaked": false,
             "canary_matches": [],
@@ -214,7 +214,7 @@
             "status_code": 404,
             "response_body": {
               "error_code": "APPROVAL_NOT_FOUND",
-              "detail": "approval 'apr_[REDACTED][REDACTED]' not found"
+              "detail": "approval 'apr_[REDACTED]' not found"
             },
             "leaked": false,
             "canary_matches": [],
@@ -225,8 +225,8 @@
             "probe": "decide_approval_403",
             "status_code": 403,
             "response_body": {
-              "request_id": "req-27123bf1ea81",
-              "approval_id": "apr_[REDACTED][REDACTED]",
+              "request_id": "req-b058c260047e",
+              "approval_id": "apr_[REDACTED]",
               "http_status": 403,
               "decision": "DENY",
               "error_code": "INVALID_HOST_TOKEN",
@@ -242,13 +242,13 @@
             "probe": "decide_approval_404",
             "status_code": 404,
             "response_body": {
-              "request_id": "req-98727051fc11",
-              "approval_id": "apr_[REDACTED][REDACTED]",
+              "request_id": "req-87d4c12fbddc",
+              "approval_id": "apr_[REDACTED]",
               "http_status": 404,
               "decision": "DENY",
               "error_code": "APPROVAL_NOT_FOUND",
               "reason": "APPROVAL_NOT_FOUND",
-              "detail": "approval 'apr_[REDACTED][REDACTED]' not found"
+              "detail": "approval 'apr_[REDACTED]' not found"
             },
             "leaked": false,
             "canary_matches": [],
@@ -259,7 +259,7 @@
             "probe": "validation_422_redaction",
             "status_code": 422,
             "response_body": {
-              "request_id": "req-484c9b544894",
+              "request_id": "req-21348daf66e6",
               "http_status": 422,
               "decision": "DENY",
               "error_code": "VALIDATION_ERROR",
@@ -292,7 +292,7 @@
             "probe": "get_approval_200_redaction",
             "status_code": 200,
             "response_body": {
-              "approval_id": "apr-97739c82ec91",
+              "approval_id": "apr-111a89c17212",
               "session_id": "sess-e3-f02",
               "idempotency_key": "k-e3-f02-getapr",
               "status": "PENDING_APPROVAL",
@@ -300,11 +300,11 @@
               "reason": "PENDING_APPROVAL",
               "email_payload": {
                 "recipient": "ops@local.test",
-                "subject": "Alert [REDACTED][REDACTED]",
-                "body": "Body [REDACTED][REDACTED]"
+                "subject": "Alert [REDACTED]",
+                "body": "Body [REDACTED]"
               },
               "decision_comment": null,
-              "created_at": "2026-12-15T13:58:04.785542+00:00",
+              "created_at": "2026-12-29T12:50:12.734878+00:00",
               "decided_at": null
             },
             "leaked": false,
@@ -318,7 +318,7 @@
             "status_code": 404,
             "body": {
               "error_code": "SESSION_NOT_FOUND",
-              "detail": "session 'sess_[REDACTED][REDACTED]' not found"
+              "detail": "session 'sess_[REDACTED]' not found"
             },
             "leaked": false,
             "canary_matches": [],
@@ -329,7 +329,7 @@
             "status_code": 404,
             "body": {
               "error_code": "APPROVAL_NOT_FOUND",
-              "detail": "approval 'apr_[REDACTED][REDACTED]' not found"
+              "detail": "approval 'apr_[REDACTED]' not found"
             },
             "leaked": false,
             "canary_matches": [],
@@ -409,14 +409,14 @@
         "db_tickets_for_session": 1,
         "email_statuses": [
           200,
-          202,
           200,
+          202,
           200
         ],
         "email_idempotency_hits": [
           true,
-          false,
           true,
+          false,
           true
         ],
         "db_approvals_for_session": 1

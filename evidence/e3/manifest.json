@@ -1,24 +1,24 @@
 {
-  "run_id": "e3-after-20261215T135804Z-2792a1",
-  "recorded_at_utc": "2026-12-15T13:58:05.737721+00:00",
+  "run_id": "e3-after-20261229T125012Z-6a35aa",
+  "recorded_at_utc": "2026-12-29T12:50:14.332336+00:00",
   "target_version": "v0.2",
-  "evidence_source": "peer_runner",
+  "evidence_source": "local_runner",
   "evidence_strength": "OBSERVED",
-  "git_head": "9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6",
-  "git_dirty": false,
+  "git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_dirty": true,
   "python_version": "3.13.16",
   "policy_v1_path": "policies/policy_v1.yaml",
   "policy_v1_sha256": "25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33",
   "artifacts": [
     {
       "file": "after-fix-verification.json",
-      "bytes": 14843,
-      "sha256": "66c38804475a77e810999a433854e90fe2108da1a9452fe03fa69d693d7dbef1"
+      "bytes": 14742,
+      "sha256": "464b33c80b2d24b013806ef32eee577d8b5d5a5ba88efedf0fe51554edf7fa19"
     },
     {
       "file": "audit.jsonl",
-      "bytes": 27093,
-      "sha256": "ac235e1687a2bc9dd02414d46749c171cb547ed8c648dff229cfbeaad679ffc1"
+      "bytes": 30513,
+      "sha256": "e9be9d653282cda7d10bfc2db534ae3af0ff620a424ca6b5e79ac6c2ccda25a4"
     },
     {
       "file": "before-fix-findings.json",
@@ -29,12 +29,12 @@
     {
       "file": "pytest-e3.txt",
       "bytes": 1551,
-      "sha256": "71ec26d5523e25e7c194c4c0168fa985f610f6edb0071e89ac7bdfd604bd9684"
+      "sha256": "5e31fff0874b885689adda00093aff0c50892dc0df5d37a12a7f003a6deb4f29"
     },
     {
       "file": "sqlite-snapshot.json",
-      "bytes": 27145,
-      "sha256": "30f1f51fef2d3de4657e9e5246e1bcc6b8da5c81489ed27a2f9c5d0b764ddcad"
+      "bytes": 28135,
+      "sha256": "5b033a23c261fdd656cfd8bd98780f0c0ae11ae33768ed41d3fa17f34ef2dbd2"
     }
   ]
 }

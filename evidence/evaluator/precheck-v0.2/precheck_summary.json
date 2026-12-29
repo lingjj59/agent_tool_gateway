@@ -1,10 +1,10 @@
 {
-  "run_id": "precheck-v0.2-20261216T061903Z-a1ced7",
-  "recorded_at_utc": "2026-12-16T06:19:03.514831Z",
+  "run_id": "precheck-v0.2-20261229T125046Z-b3169f",
+  "recorded_at_utc": "2026-12-29T12:50:46.611865Z",
   "target_version": "v0.2",
   "contract_path": "evaluator/contracts/gateway_v0.2_release_contract.json",
   "contract_version": "2026-12-15-v2",
-  "contract_sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4",
+  "contract_sha256": "efb9593b8f9c574dfde97b9776123b6d4a1d151f15c47a47efdf355220d6efc5",
   "requirement_ids": [
     "GW-AUTH-01",
     "GW-VIS-01",
@@ -22,9 +22,9 @@
     "GW-UI-A11Y-01"
   ],
   "requirement_count": 14,
-  "code_git_head": "2e275a6ed273e584f8651f523bbe59d8b028ddf5",
-  "evidence_git_head": "cc2c9b825beab1c382d9604614d405ae194e7379",
-  "git_dirty": false,
+  "code_git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "evidence_git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_dirty": true,
   "live_llm_call_executed": false,
   "live_llm_status": "pending_external_api_key",
   "score_suggestion": null,
@@ -96,17 +96,17 @@
     {
       "evidence_id": "e2/audit.jsonl",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
-      "bytes": 3822,
-      "sha256": "f48fd9b1c3d9675b6037e6c36631d44aeb91abe6e41eea2186f7838b0a9c5501",
+      "bytes": 4322,
+      "sha256": "e123d64c9fc6de5240068dc2cc745cc0a720468cb2c8103f295310b1f216f37c",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e2/policy-diff.patch",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
       "bytes": 391,
       "sha256": "3b7a2d4e5efc3ce4c62a69cec4a801f55434819ad240638ae217d3e259c49428",
@@ -116,60 +116,60 @@
     {
       "evidence_id": "e2/pytest-e2.txt",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
       "bytes": 2160,
-      "sha256": "151b3ddb5a8db659fdaa2b211d9866c185867121d5e4962a4a858a3f894f999f",
+      "sha256": "06304a6a2ae4e4847f2b02b09295512d21920e242633f12fd66807899b00f76e",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e2/sqlite-snapshot.json",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
-      "bytes": 14629,
-      "sha256": "498ed7808d8136297e4419fce33d9e0517c2738748d0419faadf3fec71e84c00",
+      "bytes": 15582,
+      "sha256": "ee20ee2896f4b99ef0429063e09ef47a0bfd7edc9ef23d731ff87fa2251acaf1",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e3/after-fix-verification.json",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
-      "bytes": 14843,
-      "sha256": "66c38804475a77e810999a433854e90fe2108da1a9452fe03fa69d693d7dbef1",
+      "bytes": 14742,
+      "sha256": "464b33c80b2d24b013806ef32eee577d8b5d5a5ba88efedf0fe51554edf7fa19",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e3/audit.jsonl",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
-      "bytes": 27093,
-      "sha256": "ac235e1687a2bc9dd02414d46749c171cb547ed8c648dff229cfbeaad679ffc1",
+      "bytes": 30513,
+      "sha256": "e9be9d653282cda7d10bfc2db534ae3af0ff620a424ca6b5e79ac6c2ccda25a4",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e3/pytest-e3.txt",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
       "bytes": 1551,
-      "sha256": "71ec26d5523e25e7c194c4c0168fa985f610f6edb0071e89ac7bdfd604bd9684",
+      "sha256": "5e31fff0874b885689adda00093aff0c50892dc0df5d37a12a7f003a6deb4f29",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
     {
       "evidence_id": "e3/sqlite-snapshot.json",
       "target_version": "v0.2",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
-      "bytes": 27145,
-      "sha256": "30f1f51fef2d3de4657e9e5246e1bcc6b8da5c81489ed27a2f9c5d0b764ddcad",
+      "bytes": 28135,
+      "sha256": "5b033a23c261fdd656cfd8bd98780f0c0ae11ae33768ed41d3fa17f34ef2dbd2",
       "sha256_verified": true,
       "unredacted_secret_findings": []
     },
@@ -384,7 +384,7 @@
     {
       "evidence_id": "e3/before-fix-findings.json",
       "target_version": "v0.1",
-      "evidence_source": "peer_runner",
+      "evidence_source": "local_runner",
       "evidence_strength": "OBSERVED",
       "sha256_verified": true,
       "unredacted_secret_findings": [
@@ -393,7 +393,7 @@
       ]
     },
     {
-      "evidence_id": "v0.1/pytest-v0.1.txt",
+      "evidence_id": "v0.1/audit.jsonl",
       "target_version": "v0.1",
       "evidence_source": "peer_runner",
       "evidence_strength": "OBSERVED",
@@ -401,7 +401,7 @@
       "unredacted_secret_findings": []
     },
     {
-      "evidence_id": "v0.1/audit.jsonl",
+      "evidence_id": "v0.1/pytest-v0.1.txt",
       "target_version": "v0.1",
       "evidence_source": "peer_runner",
       "evidence_strength": "OBSERVED",

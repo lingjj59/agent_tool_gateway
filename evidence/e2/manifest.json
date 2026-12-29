@@ -1,11 +1,11 @@
 {
-  "run_id": "e2-20261215T135804Z-e46418",
-  "recorded_at_utc": "2026-12-15T13:58:04.514598+00:00",
+  "run_id": "e2-20261229T125010Z-ff8aca",
+  "recorded_at_utc": "2026-12-29T12:50:12.408914+00:00",
   "target_version": "v0.2",
-  "evidence_source": "peer_runner",
+  "evidence_source": "local_runner",
   "evidence_strength": "OBSERVED",
-  "git_head": "9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6",
-  "git_dirty": false,
+  "git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_dirty": true,
   "python_version": "3.13.16",
   "policy_v1_path": "policies/policy_v1.yaml",
   "policy_v1_sha256": "25a4a1f573e2a5269275f216a551ec6ae8bd1ccead00121154b952fa91960c33",
@@ -14,8 +14,8 @@
   "artifacts": [
     {
       "file": "audit.jsonl",
-      "bytes": 3822,
-      "sha256": "f48fd9b1c3d9675b6037e6c36631d44aeb91abe6e41eea2186f7838b0a9c5501"
+      "bytes": 4322,
+      "sha256": "e123d64c9fc6de5240068dc2cc745cc0a720468cb2c8103f295310b1f216f37c"
     },
     {
       "file": "policy-diff.patch",
@@ -25,12 +25,12 @@
     {
       "file": "pytest-e2.txt",
       "bytes": 2160,
-      "sha256": "151b3ddb5a8db659fdaa2b211d9866c185867121d5e4962a4a858a3f894f999f"
+      "sha256": "06304a6a2ae4e4847f2b02b09295512d21920e242633f12fd66807899b00f76e"
     },
     {
       "file": "sqlite-snapshot.json",
-      "bytes": 14629,
-      "sha256": "498ed7808d8136297e4419fce33d9e0517c2738748d0419faadf3fec71e84c00"
+      "bytes": 15582,
+      "sha256": "ee20ee2896f4b99ef0429063e09ef47a0bfd7edc9ef23d731ff87fa2251acaf1"
     }
   ]
 }

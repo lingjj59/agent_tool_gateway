@@ -1,22 +1,22 @@
 {
-  "run_id": "precheck-v0.2-20261216T061903Z-a1ced7",
-  "recorded_at_utc": "2026-12-16T06:19:03.514831Z",
+  "run_id": "precheck-v0.2-20261229T125046Z-b3169f",
+  "recorded_at_utc": "2026-12-29T12:50:46.611865Z",
   "mode": "audit",
   "target_version": "v0.2",
   "contract_path": "evaluator/contracts/gateway_v0.2_release_contract.json",
   "contract_version": "2026-12-15-v2",
-  "contract_sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4",
-  "code_git_head": "2e275a6ed273e584f8651f523bbe59d8b028ddf5",
-  "git_head": "cc2c9b825beab1c382d9604614d405ae194e7379",
-  "git_dirty": false,
+  "contract_sha256": "efb9593b8f9c574dfde97b9776123b6d4a1d151f15c47a47efdf355220d6efc5",
+  "code_git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_head": "0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9",
+  "git_dirty": true,
   "live_llm_call_executed": false,
   "score_suggestion": null,
   "human_signoff": "pending",
   "artifacts": [
     {
       "file": "precheck_summary.json",
-      "bytes": 13659,
-      "sha256": "2e307c7e2d0f25c5f3091889e69447995af41393702dfcd7d6ad422587f21ded"
+      "bytes": 13667,
+      "sha256": "1daef6f17ef3998247dee392a45c61e5d29a00fdfac6b95a586e159d4ea9fca5"
     }
   ]
 }

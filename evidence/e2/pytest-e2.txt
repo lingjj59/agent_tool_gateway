@@ -22,4 +22,4 @@ eval/test_e2_policy_revocation.py::test_e2_drill_runner_smoke PASSED     [100%]
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-========================= 9 passed, 1 warning in 0.26s =========================
+========================= 9 passed, 1 warning in 1.17s =========================

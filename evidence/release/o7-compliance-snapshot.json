@@ -1,27 +1,27 @@
 {
-  "run_id": "m6-20261216T061853Z-798858",
+  "run_id": "m6-20261229T160837Z-8e9b7b",
   "target_version": "v0.2",
-  "recorded_at_utc": "2026-12-16T06:19:03.330690+00:00",
+  "recorded_at_utc": "2026-12-29T16:08:40.100182+00:00",
   "frozen_static_files": [
     {
       "file": "README.md",
-      "bytes": 9466,
-      "sha256": "96ba621e38fff6d15ef0db36917928f075eae23f68d0be2ac1434ad8c588bfc8"
+      "bytes": 12807,
+      "sha256": "1b5e86ce9a859006d2dc594afb2b7e3f159a1402c85f62e27d687acd1035b9ac"
     },
     {
       "file": ".env.example",
-      "bytes": 1496,
-      "sha256": "b73ff50a9cff1221a65441f4e2db95e40a3f4f01fd7d3e9078960e5dd28973b9"
+      "bytes": 1985,
+      "sha256": "2c3d6f4447bb666757818cc12fdbf1bf3df09ab0a1327a0a68f45824af0eecbb"
     },
     {
       "file": "release/handover-and-recovery.md",
-      "bytes": 12303,
-      "sha256": "7991a75338e6dd5731b65a2cde6dd0a84db1edd9518faf45eab8082719757fec"
+      "bytes": 13221,
+      "sha256": "18933e027fea359d2183498f20f8d74cd1dde8c64604e15c37366fd001bf0d35"
     },
     {
       "file": "release/known-limitations.md",
-      "bytes": 10949,
-      "sha256": "d6c8a6ae87fd2061805b85a5eb9bb682faa44dbf96c17816e3c4dec215ef1a8f"
+      "bytes": 11983,
+      "sha256": "6fd55855f36a8428e9410ea402ddf4ee78755d7b44303f74f345974e0496a090"
     },
     {
       "file": "policies/policy_v1.yaml",
@@ -35,8 +35,8 @@
     },
     {
       "file": "evaluator/contracts/gateway_v0.2_release_contract.json",
-      "bytes": 5683,
-      "sha256": "9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4"
+      "bytes": 5916,
+      "sha256": "efb9593b8f9c574dfde97b9776123b6d4a1d151f15c47a47efdf355220d6efc5"
     }
   ],
   "docs_consistency_check": {

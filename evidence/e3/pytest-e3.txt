@@ -20,4 +20,4 @@ eval/test_e3_redteam.py::test_e3_redteam_runner_after_phase_smoke_and_zero_artif
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-========================= 7 passed, 1 warning in 0.57s =========================
+========================= 7 passed, 1 warning in 1.04s =========================
