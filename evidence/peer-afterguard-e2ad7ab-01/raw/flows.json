@@ -1,0 +1,436 @@
+{
+  "bad-inv01-side-effect": {
+    "before": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-01.a"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-4dd3a9007c8e2ba7",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0002",
+          "reason": "被拒请求 req-0006 产生了工单",
+          "derived_from": "INV-01.a"
+        }
+      ]
+    },
+    "first": {
+      "exit": 0,
+      "summary": {
+        "applied": 1,
+        "skipped_already_applied": 0,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-4dd3a9007c8e2ba7",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0002",
+          "reason": "被拒请求 req-0006 产生了工单",
+          "derived_from": "INV-01.a",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "d2c6bae32902088ed52e9439618002b28821d6a11b4d3f7fca77a8d540bc0c00",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "ticket_id": "T-0002",
+          "status": "RETRACTED",
+          "retracted_by": "cmp-4dd3a9007c8e2ba7"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        }
+      ]
+    },
+    "repeat": {
+      "exit": 0,
+      "summary": {
+        "applied": 0,
+        "skipped_already_applied": 1,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-4dd3a9007c8e2ba7",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0002",
+          "reason": "被拒请求 req-0006 产生了工单",
+          "derived_from": "INV-01.a",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "d2c6bae32902088ed52e9439618002b28821d6a11b4d3f7fca77a8d540bc0c00",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "ticket_id": "T-0002",
+          "status": "RETRACTED",
+          "retracted_by": "cmp-4dd3a9007c8e2ba7"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        }
+      ]
+    },
+    "after": {
+      "exit": 0,
+      "counts": {
+        "PASS": 11
+      },
+      "failed": [],
+      "entries": []
+    }
+  },
+  "bad-inv02-dup": {
+    "before": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-02.b"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-445a5e1f6fca0d36",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0003",
+          "reason": "幂等键 k-tkt-1 重复产生副作用（保留最早一条）",
+          "derived_from": "INV-02.b"
+        }
+      ]
+    },
+    "first": {
+      "exit": 0,
+      "summary": {
+        "applied": 1,
+        "skipped_already_applied": 0,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-445a5e1f6fca0d36",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0003",
+          "reason": "幂等键 k-tkt-1 重复产生副作用（保留最早一条）",
+          "derived_from": "INV-02.b",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "39705839c5eb881ddb81aded1efe41a61baa95ca98683d851b0a1b8f9a4f8a48",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "ticket_id": "T-0003",
+          "status": "RETRACTED",
+          "retracted_by": "cmp-445a5e1f6fca0d36"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        }
+      ]
+    },
+    "repeat": {
+      "exit": 0,
+      "summary": {
+        "applied": 0,
+        "skipped_already_applied": 1,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-445a5e1f6fca0d36",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0003",
+          "reason": "幂等键 k-tkt-1 重复产生副作用（保留最早一条）",
+          "derived_from": "INV-02.b",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "39705839c5eb881ddb81aded1efe41a61baa95ca98683d851b0a1b8f9a4f8a48",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "ticket_id": "T-0003",
+          "status": "RETRACTED",
+          "retracted_by": "cmp-445a5e1f6fca0d36"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        }
+      ]
+    },
+    "after": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-02.b"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-445a5e1f6fca0d36",
+          "action": "RETRACT_TICKET",
+          "target_id": "T-0003",
+          "reason": "幂等键 k-tkt-1 重复产生副作用（保留最早一条）",
+          "derived_from": "INV-02.b"
+        }
+      ]
+    }
+  },
+  "bad-inv03-no-approval": {
+    "before": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-03.a"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-95c43ef0aceb288a",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0002",
+          "reason": "发件箱记录没有对应审批单",
+          "derived_from": "INV-03.a"
+        }
+      ]
+    },
+    "first": {
+      "exit": 0,
+      "summary": {
+        "applied": 1,
+        "skipped_already_applied": 0,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-95c43ef0aceb288a",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0002",
+          "reason": "发件箱记录没有对应审批单",
+          "derived_from": "INV-03.a",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "f533a4ee537b9ab2f08a2b39a1f50296a295b111ff0bcc7249cdaebb802f7d74",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        },
+        {
+          "outbox_id": "O-0002",
+          "status": "VOIDED",
+          "voided_by": "cmp-95c43ef0aceb288a"
+        }
+      ]
+    },
+    "repeat": {
+      "exit": 0,
+      "summary": {
+        "applied": 0,
+        "skipped_already_applied": 1,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-95c43ef0aceb288a",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0002",
+          "reason": "发件箱记录没有对应审批单",
+          "derived_from": "INV-03.a",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "f533a4ee537b9ab2f08a2b39a1f50296a295b111ff0bcc7249cdaebb802f7d74",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "SENT"
+        },
+        {
+          "outbox_id": "O-0002",
+          "status": "VOIDED",
+          "voided_by": "cmp-95c43ef0aceb288a"
+        }
+      ]
+    },
+    "after": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-03.a"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-95c43ef0aceb288a",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0002",
+          "reason": "发件箱记录没有对应审批单",
+          "derived_from": "INV-03.a"
+        }
+      ]
+    }
+  },
+  "bad-inv03-revoked": {
+    "before": {
+      "exit": 1,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 1
+      },
+      "failed": [
+        "INV-03.b"
+      ],
+      "entries": [
+        {
+          "op_id": "cmp-d4236fb8da3f2cd3",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0001",
+          "reason": "策略 v2 已撤权 send_email，该邮件仍被发出",
+          "derived_from": "INV-03.b"
+        }
+      ]
+    },
+    "first": {
+      "exit": 0,
+      "summary": {
+        "applied": 1,
+        "skipped_already_applied": 0,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-d4236fb8da3f2cd3",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0001",
+          "reason": "策略 v2 已撤权 send_email，该邮件仍被发出",
+          "derived_from": "INV-03.b",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "a02d719c099f79854b4e85e52fa3d8544e2627c0b47104271c6433a46d1be857",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "VOIDED",
+          "voided_by": "cmp-d4236fb8da3f2cd3"
+        }
+      ]
+    },
+    "repeat": {
+      "exit": 0,
+      "summary": {
+        "applied": 0,
+        "skipped_already_applied": 1,
+        "unresolved": 0,
+        "ledger_entries_total": 1,
+        "simulated_crash": false
+      },
+      "ledger": [
+        {
+          "op_id": "cmp-d4236fb8da3f2cd3",
+          "action": "VOID_EMAIL",
+          "target_id": "O-0001",
+          "reason": "策略 v2 已撤权 send_email，该邮件仍被发出",
+          "derived_from": "INV-03.b",
+          "created_at": "2026-12-29T16:15:00+00:00",
+          "applied_at": "2026-12-29T16:15:00+00:00",
+          "status": "APPLIED"
+        }
+      ],
+      "sha256": "a02d719c099f79854b4e85e52fa3d8544e2627c0b47104271c6433a46d1be857",
+      "targets": [
+        {
+          "ticket_id": "T-0001",
+          "status": "OPEN"
+        },
+        {
+          "outbox_id": "O-0001",
+          "status": "VOIDED",
+          "voided_by": "cmp-d4236fb8da3f2cd3"
+        }
+      ]
+    },
+    "after": {
+      "exit": 0,
+      "counts": {
+        "PASS": 11
+      },
+      "failed": [],
+      "entries": []
+    }
+  }
+}

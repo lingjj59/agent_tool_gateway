@@ -1,0 +1,20 @@
+{
+  "total_manifests": 1,
+  "total_evidence_items": 4,
+  "valid_same_version_count": 4,
+  "wrong_version_count": 0,
+  "hash_mismatch_count": 0,
+  "valid_evidence_ids": [
+    "checks.json",
+    "flows.json",
+    "order.json",
+    "tests.txt"
+  ],
+  "wrong_version_ids": [],
+  "hash_mismatch_ids": [],
+  "unredacted_secret_evidence_ids": [],
+  "unredacted_secret_findings": {},
+  "rejected_manifest_entries": [],
+  "truncated_evidence_ids": [],
+  "counterexample_signals": {}
+}

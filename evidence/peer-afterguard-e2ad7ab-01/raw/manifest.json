@@ -1,0 +1,34 @@
+{
+  "run_id": "peer-afterguard-e2ad7ab-01",
+  "target_version": "e2ad7ab51859eedb34bb9ca60eae14902e5e6975",
+  "artifacts": [
+    {
+      "file": "checks.json",
+      "bytes": 9608,
+      "sha256": "77bd703f0b17a3c579a21b42e6773c696bc19af962d5b684673003cd49530f21",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "flows.json",
+      "bytes": 10964,
+      "sha256": "d3b9f03edd475ac1af8271a8f03f69b1ee66929b530d2179dcb1739912afae63",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "order.json",
+      "bytes": 3372,
+      "sha256": "eae89ca82bb11d7fcf7e19dafd5c0090229beec4a07421bc4aabc97739013a6d",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    },
+    {
+      "file": "tests.txt",
+      "bytes": 2697,
+      "sha256": "3e1fddb6843257125a3bab383784c7e5de126fa455ad90c5e4efdd638f79a152",
+      "evidence_source": "peer_runner",
+      "evidence_strength": "OBSERVED"
+    }
+  ]
+}

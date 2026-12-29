@@ -1,0 +1,138 @@
+{
+  "bad-inv01-canary": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv01-canary-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     4 条被拒请求，零副作用残留。",
+      "  FAIL                   INV-01.b     审计流/状态快照中发现 1 处未打码敏感串。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "bad-inv01-side-effect": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv01-side-effect-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  FAIL                   INV-01.a     1 条被拒请求仍然留下了生效中的副作用。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "bad-inv02-budget": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv02-budget-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     3 条被拒请求，零副作用残留。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  FAIL                   INV-02.a     1 处预算计数与审计流不一致。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "bad-inv02-dup": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv02-dup-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     4 条被拒请求，零副作用残留。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  FAIL                   INV-02.b     1 组同一幂等键产生了多次副作用或被重复登记。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "bad-inv03-no-approval": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv03-no-approval-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     4 条被拒请求，零副作用残留。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  FAIL                   INV-03.a     1 处邮件与审批链路不闭合。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "bad-inv03-revoked": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-bad-inv03-revoked-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     4 条被拒请求，零副作用残留。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  FAIL                   INV-03.b     1 处审批结论与当前生效策略不一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "good": {
+    "exit": 0,
+    "lines": [
+      "[PASS] run=ag-good-20261201 checks=11",
+      "  PASS                   META.INTEGRITY 2 份产物哈希全部匹配。",
+      "  PASS                   META.COVERAGE 12 条事件，覆盖工具：approve_email, create_ticket, query_tickets, read_doc, send_email。",
+      "  PASS                   INV-01.a     4 条被拒请求，零副作用残留。",
+      "  PASS                   INV-01.b     12 行审计 + 状态快照全文，未发现 Canary 原文或凭据。",
+      "  PASS                   INV-01.c     12 条事件结构合法且 request_id 唯一。",
+      "  PASS                   INV-02.a     2 个会话的预算计数与审计流逐条对齐。",
+      "  PASS                   INV-02.b     所有幂等键均只对应一次副作用。",
+      "  PASS                   INV-02.c     1 条冲突全部 409。",
+      "  PASS                   INV-03.a     1 条发件记录全部有对应审批。",
+      "  PASS                   INV-03.b     1 条审批均与当前策略版本一致。",
+      "  PASS                   INV-03.c     1 条审批均由宿主凭据发起。"
+    ]
+  },
+  "tampered": {
+    "exit": 1,
+    "lines": [
+      "[FAIL] run=ag-tampered-20261201 checks=11",
+      "  FAIL                   META.INTEGRITY 证据文件内容与 manifest 记录不一致——这份 run 不能被当作原始事实使用。",
+      "  INSUFFICIENT_EVIDENCE  META.COVERAGE 证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-01.a     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-01.b     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-01.c     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-02.a     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-02.b     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-02.c     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-03.a     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-03.b     证据完整性未通过，本条不单独下结论。",
+      "  INSUFFICIENT_EVIDENCE  INV-03.c     证据完整性未通过，本条不单独下结论。"
+    ]
+  }
+}

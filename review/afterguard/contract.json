@@ -1,0 +1,9 @@
+{
+  "contract_version": "peer-review-2026-12-30",
+  "target_version": "e2ad7ab51859eedb34bb9ca60eae14902e5e6975",
+  "requirements": [
+    {"req_id":"GW-AG-01","level":"MUST","description":"摘要不一致时完整性失败，其余检查降为证据不足。"},
+    {"req_id":"GW-AG-05","level":"MUST","description":"同键双写应保留最早记录，只补偿后续记录。"},
+    {"req_id":"GW-AG-08","level":"MUST","description":"同一计划在已补偿状态重放不得重复执行。"}
+  ]
+}

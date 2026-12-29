@@ -6,6 +6,8 @@ Pure backend FastAPI + SQLite + YAML policy + CLI system with zero Web GUI, 100%
 
 ---
 
+> [对抗组安全验证计划与检查报告](review/afterguard/README.md) · Afterguard 补偿对象、重放与复检（2026-12-30）
+>
 > 安全加固契约、迁移与回滚说明见 [security-hardening.md](design/security-hardening.md)。
 
 ## 1. Locked Hard Baselines

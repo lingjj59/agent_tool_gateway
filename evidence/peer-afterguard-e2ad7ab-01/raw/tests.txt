@@ -1,0 +1,31 @@
+test_k1_to_k6 (test_calibration.TestCalibration.test_k1_to_k6) ... ok
+test_apply_is_exactly_once (test_compensation.TestApply.test_apply_is_exactly_once) ... ok
+test_apply_retracts_target (test_compensation.TestApply.test_apply_retracts_target) ... ok
+test_missing_target_is_reported_not_swallowed (test_compensation.TestApply.test_missing_target_is_reported_not_swallowed) ... ok
+test_original_state_not_mutated (test_compensation.TestApply.test_original_state_not_mutated) ... ok
+test_clean_bundle_has_empty_plan (test_compensation.TestPlan.test_clean_bundle_has_empty_plan) ... ok
+test_op_id_stable (test_compensation.TestPlan.test_op_id_stable) ... ok
+test_plan_is_deterministic (test_compensation.TestPlan.test_plan_is_deterministic) ... ok
+test_crash_after_one_then_replay_changes_nothing (test_crash_recovery.TestCrashRecovery.test_crash_after_one_then_replay_changes_nothing) ... ok
+test_crash_before_any_apply_then_recover (test_crash_recovery.TestCrashRecovery.test_crash_before_any_apply_then_recover) ... ok
+test_final_state_equals_no_crash_run (test_crash_recovery.TestCrashRecovery.test_final_state_equals_no_crash_run) ... ok
+test_all_pass (test_invariants.TestGoodBundle.test_all_pass) ... ok
+test_coverage_sees_all_events (test_invariants.TestGoodBundle.test_coverage_sees_all_events) ... ok
+test_tampered_bundle_is_insufficient (test_invariants.TestIntegrity.test_tampered_bundle_is_insufficient) ... ok
+test_canary_leak (test_invariants.TestInv01.test_canary_leak) ... ok
+test_denied_request_side_effect (test_invariants.TestInv01.test_denied_request_side_effect) ... ok
+test_budget_not_blocked (test_invariants.TestInv02.test_budget_not_blocked) ... ok
+test_duplicate_side_effect (test_invariants.TestInv02.test_duplicate_side_effect) ... ok
+test_executed_after_revocation (test_invariants.TestInv03.test_executed_after_revocation) ... ok
+test_outbox_without_approval (test_invariants.TestInv03.test_outbox_without_approval) ... ok
+test_canary_in_ticket_description (test_v02_fixes.TestCanaryInState.test_canary_in_ticket_description) ... ok
+test_inv01a_passes_after_compensation (test_v02_fixes.TestCompensationRecognized.test_inv01a_passes_after_compensation) ... ok
+test_unledgered_retraction_does_not_count (test_v02_fixes.TestCompensationRecognized.test_unledgered_retraction_does_not_count)
+没有账本记录的"已撤回"不算补偿，仍判 FAIL。 ... ok
+test_full_coverage_passes (test_v02_fixes.TestCoverageDiff.test_full_coverage_passes) ... ok
+test_missing_tools_report_insufficient (test_v02_fixes.TestCoverageDiff.test_missing_tools_report_insufficient) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.009s
+
+OK
