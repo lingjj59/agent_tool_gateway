@@ -1,12 +1,12 @@
 # TASK_CHARTER — `agent-tool-gateway` 全项目总宪章
 
-> **用途说明**：本文档是 `agent-tool-gateway` 课题（当前仓库与本地目录名：`ai-native-p3-security-agent`，由早期开题目录 `agent_tool_gateway` 迁移而来）的唯一全局上下文入口。任何新会话或新协作者接手本项目时，必须先通读本文档与 `brief/project-brief.md`，严格遵守以下不可变更基线、课程考核红线与分阶段增量路线。
+> **用途说明**：本文档是 `agent-tool-gateway` 课题（[agent_tool_gateway](https://github.com/lingjj59/agent_tool_gateway)）的唯一全局上下文入口。任何新会话或新协作者接手本项目时，必须先通读本文档与 `brief/project-brief.md`，严格遵守以下不可变更基线、课程考核红线与分阶段增量路线。
 
 ---
 
 ## 1. 项目背景与目标定位
 
-`agent-tool-gateway` 是一个课程实践项目（由早期开题目录 `agent_tool_gateway` 迁移至当前仓库 `ai-native-p3-security-agent`；注：历史迁移说明中的 `archive-old-topic` 并非当前仓库的本地 Git 标签，当前仓库本地仅保留里程碑标签 `v0.1`），主题为**面向 AI Agent 的受控工具执行网关与审计回放系统**。
+`agent-tool-gateway` 是一个课程实践项目，主题为**面向 AI Agent 的受控工具执行网关与审计回放系统**。
 
 本项目的核心工程导向不是“堆砌功能规模”，而是落实课程核心理念——**从「做出了什么」转向「承诺了什么、凭什么相信」**：
 - 为 AI Agent 的工具调用建立明确的能力边界、目录隔离、预算防线、幂等不变量与审批隔离机制；
@@ -121,7 +121,8 @@
 
 ## 4. 仓库结构与协作纪律
 
-### 4.1 目录职责（10 个顶层目录）
+### 4.1 目录职责（11 个顶层目录）
+- [reports/](reports/00-报告阅读指南.md) 汇总课程成果，按问题关联实现和验证记录。
 - `brief/`：开题立项一页 Brief（范围、不变量、硬软门、责任与拒绝建议、Assumptions、Open Questions、准入落款）。
 - `design/`：系统契约、验收矩阵、架构设计、任务切片与 Harness 计划及关键 ADR。
 - `src/`：FastAPI 网关后端、SQLite 状态库、单行 JSONL 审计日志、YAML 策略引擎、4 个本地模拟工具与 CLI。

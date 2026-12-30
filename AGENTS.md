@@ -1,12 +1,13 @@
-# AGENTS.md — `agent-tool-gateway`（`ai-native-p3-security-agent`）协作与执行总规
+# AGENTS.md — `agent-tool-gateway`（`agent_tool_gateway`）协作与执行总规
 
 ## 1. 一句话定位与必读顺序
 面向 AI Agent 的受控工具执行网关与审计回放系统（纯后端、全本地假数据：`Python 3.11+ / FastAPI / SQLite / YAML / Pytest / CLI`；主网关运行期严格零外网，仅离线 `eval/e1/` 与 `evaluator/` 按选项 B 豁免）。
 **新会话必读顺序**：`TASK_CHARTER.md` → `brief/project-brief.md` → `design/specification.md` → `design/acceptance-matrix.md` → `design/architecture.md` → `design/plan-and-harness.md`。
 
-## 2. 目录地图与权威边界（10 个顶层目录）
+## 2. 目录地图与权威边界（11 个顶层目录）
 | 目录 | 职责与权威边界 |
 | :--- | :--- |
+| [reports/](reports/00-报告阅读指南.md) | 中文课程报告与个人讲解，原始记录保留在 evidence/ |
 | `brief/` | 开题 Brief（范围、`INV-01`—`INV-03`、硬软门、人机责任、Assumptions、Open Questions） |
 | `design/` | 唯一设计权威：`specification.md`、`acceptance-matrix.md`、`architecture.md`、`plan-and-harness.md` |
 | `src/` | FastAPI 网关、YAML 策略引擎、SQLite 5 张业务表及 5 张辅助表、单行 JSONL 审计、4 个本地模拟工具与 CLI |

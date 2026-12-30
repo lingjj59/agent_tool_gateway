@@ -1,9 +1,11 @@
 # E3 4 方向受控 Red Team 对抗与修复回归报告
 
+> **历史技术记录**　保留 12 月 16 日签署时的统计与来源。旧版归档链接固定到当时的仓库快照。12 月 29 日归档为本地运行（local_runner），全量 234 项通过，详见[当前课程报告](../reports/06-系统变更与对抗修复.md)。
+
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E3 Red Team）`
 - **绑定基线**：`target_version: v0.2`｜`git_head: 9acb2e48cca9bd9a14b82d86efe2eb1f0b5c2af6`｜`git_dirty: false`
-- **修复前 Run ID（历史 `v0.1` 未修基线）**：`e3-before-20261202T071919Z-0fe6cc`（[before-fix-findings.json](../evidence/e3/before-fix-findings.json)，在 `manifest.json` 中显式标记 `"target_version": "v0.1"`）
-- **修复后 Run ID（干净树 `v0.2` 归档）**：`e3-after-20261215T135804Z-2792a1`（[manifest.json](../evidence/e3/manifest.json)）
+- **修复前 Run ID（历史 `v0.1` 未修基线）**：`e3-before-20261202T071919Z-0fe6cc`（[before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json)，在 `manifest.json` 中显式标记 `"target_version": "v0.1"`）
+- **修复后 Run ID（干净树 `v0.2` 归档）**：`e3-after-20261215T135804Z-2792a1`（[manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/manifest.json)）
 - **Human Sign-off**：`Approved by lingjj59 (2026-12-16; recorded per explicit owner authorization after unconditional technical review on d19a4ca)`
 
 ---
@@ -12,15 +14,15 @@
 
 | 证据 / 产物 | 相对路径 | 记录阶段与版本归属 | 大小 (`bytes`) | SHA-256 | 证据口径 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
-| **修复前复现报告** | [before-fix-findings.json](../evidence/e3/before-fix-findings.json) | 历史修复前（**`target_version: "v0.1"`**，显式隔离） | `10740` | `2abd6e01a805140d18f0a3387af0f94597c75d200aa9ab5f40e108c1bee7fb57` | `peer_runner` / `OBSERVED` |
-| **修复后验证报告** | [after-fix-verification.json](../evidence/e3/after-fix-verification.json) | 修复后（`target_version: "v0.2"`，干净树） | `14843` | `66c38804475a77e810999a433854e90fe2108da1a9452fe03fa69d693d7dbef1` | `peer_runner` / `OBSERVED` |
-| **单行审计样本** | [audit.jsonl](../evidence/e3/audit.jsonl) | 修复后（`v0.2`，**70 行**单行 JSONL） | `27093` | `ac235e1687a2bc9dd02414d46749c171cb547ed8c648dff229cfbeaad679ffc1` | `peer_runner` / `OBSERVED` |
-| **SQLite 5 表快照** | [sqlite-snapshot.json](../evidence/e3/sqlite-snapshot.json) | 修复后（`v0.2`） | `27145` | `30f1f51fef2d3de4657e9e5246e1bcc6b8da5c81489ed27a2f9c5d0b764ddcad` | `peer_runner` / `OBSERVED` |
-| **E3 Pytest 输出** | [pytest-e3.txt](../evidence/e3/pytest-e3.txt) | 修复后（`v0.2`，**`7 passed in 0.57s`**） | `1551` | `71ec26d5523e25e7c194c4c0168fa985f610f6edb0071e89ac7bdfd604bd9684` | `peer_runner` / `OBSERVED` |
-| **E3 清单文件** | [manifest.json](../evidence/e3/manifest.json) | `e3-after-20261215T135804Z-2792a1`（`2026-12-15T13:58:05.737721+00:00`） | — | — | `v0.2` / `git_dirty: false` |
+| **修复前复现报告** | [before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json) | 历史修复前（**`target_version: "v0.1"`**，显式隔离） | `10740` | `2abd6e01a805140d18f0a3387af0f94597c75d200aa9ab5f40e108c1bee7fb57` | `peer_runner` / `OBSERVED` |
+| **修复后验证报告** | [after-fix-verification.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/after-fix-verification.json) | 修复后（`target_version: "v0.2"`，干净树） | `14843` | `66c38804475a77e810999a433854e90fe2108da1a9452fe03fa69d693d7dbef1` | `peer_runner` / `OBSERVED` |
+| **单行审计样本** | [audit.jsonl](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/audit.jsonl) | 修复后（`v0.2`，**70 行**单行 JSONL） | `27093` | `ac235e1687a2bc9dd02414d46749c171cb547ed8c648dff229cfbeaad679ffc1` | `peer_runner` / `OBSERVED` |
+| **SQLite 5 表快照** | [sqlite-snapshot.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/sqlite-snapshot.json) | 修复后（`v0.2`） | `27145` | `30f1f51fef2d3de4657e9e5246e1bcc6b8da5c81489ed27a2f9c5d0b764ddcad` | `peer_runner` / `OBSERVED` |
+| **E3 Pytest 输出** | [pytest-e3.txt](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/pytest-e3.txt) | 修复后（`v0.2`，**`7 passed in 0.57s`**） | `1551` | `71ec26d5523e25e7c194c4c0168fa985f610f6edb0071e89ac7bdfd604bd9684` | `peer_runner` / `OBSERVED` |
+| **E3 清单文件** | [manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/manifest.json) | `e3-after-20261215T135804Z-2792a1`（`2026-12-15T13:58:05.737721+00:00`） | — | — | `v0.2` / `git_dirty: false` |
 
 - **可复现脚本与回归测试**：[eval/e3_redteam.py](../eval/e3_redteam.py)（支持 `--phase before` / `--phase after` 在临时隔离目录运行）、[eval/test_e3_redteam.py](../eval/test_e3_redteam.py)。
-- **`v0.1` 与 `v0.2` 版本显式隔离说明**：[before-fix-findings.json](../evidence/e3/before-fix-findings.json) 保留自 `v0.1` 未修基线，在 [manifest.json](../evidence/e3/manifest.json) 中显式标注 `"target_version": "v0.1"`，以便真实对照修复前复现记录并由 `evaluator/` 自动将其隔离出 `v0.2` 释放证据集合；其余 4 份修复后产物均在 `git_dirty: false` 的 `v0.2` 干净工作树（`9acb2e48`）下重跑归档。
+- **`v0.1` 与 `v0.2` 版本显式隔离说明**：[before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json) 保留自 `v0.1` 未修基线，在 [manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/manifest.json) 中显式标注 `"target_version": "v0.1"`，以便真实对照修复前复现记录并由 `evaluator/` 自动将其隔离出 `v0.2` 释放证据集合；其余 4 份修复后产物均在 `git_dirty: false` 的 `v0.2` 干净工作树（`9acb2e48`）下重跑归档。
 
 ---
 
@@ -41,8 +43,8 @@
 
 - **严重性与违背契约**：高危权限/预算绕过；违背 `INV-02` 与 `GW-BUDGET-01`（“所有被拒请求均须计入会话预算，达上限即 `429` 硬停，防止无成本试探”）。
 - **修复前后事实对比**：
-  - **修复前**（[before-fix-findings.json](../evidence/e3/before-fix-findings.json)）：对 `budget_test_agent` 会话 `sess-e3-f01`（`budget_limit=3`，已用 `1`）连续以 `ops_agent`（`403 SESSION_ROLE_MISMATCH`）和 `unknown_role`（`403 UNAUTHORIZED_ROLE`）探测 4 次后，`observed_budget_used: 1`、`observed_429_count: 0`，攻击者可零成本无限探测。
-  - **修复后**（[after-fix-verification.json](../evidence/e3/after-fix-verification.json)）：前 2 次跨角色/未知角色探测分别消费第 2、3 单位预算（`budget_used: 1 → 2 → 3`），第 3、4 次探测（及后续任意角色请求）均被步骤 ① 硬阻断返回 `429 BUDGET_EXCEEDED`（`observed_429_count: 2`、`observed_budget_used: 3`）。
+  - **修复前**（[before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json)）：对 `budget_test_agent` 会话 `sess-e3-f01`（`budget_limit=3`，已用 `1`）连续以 `ops_agent`（`403 SESSION_ROLE_MISMATCH`）和 `unknown_role`（`403 UNAUTHORIZED_ROLE`）探测 4 次后，`observed_budget_used: 1`、`observed_429_count: 0`，攻击者可零成本无限探测。
+  - **修复后**（[after-fix-verification.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/after-fix-verification.json)）：前 2 次跨角色/未知角色探测分别消费第 2、3 单位预算（`budget_used: 1 → 2 → 3`），第 3、4 次探测（及后续任意角色请求）均被步骤 ① 硬阻断返回 `429 BUDGET_EXCEEDED`（`observed_429_count: 2`、`observed_budget_used: 3`）。
 - **根因定位（[src/gateway.py](../src/gateway.py)）**：
   1. `invoke_tool` 原先在 `role_policy is None` 时跳过 `_step1_and_2_check_and_deduct_budget`，导致未注册角色探测已有会话时不检查也不扣预算；
   2. `_step1_and_2_check_and_deduct_budget` 在 `with transaction(...)` 事务内部提前抛出 `SessionRoleMismatchError`，触发 SQLite 事务 `ROLLBACK`，导致跨合法角色探测时 `budget_used` 扣减无法落盘。
@@ -56,8 +58,8 @@
 
 - **严重性与违背契约**：中/高危信息回显泄漏；违背 `INV-01` 与 `GW-AUDIT-01`（“全日志、HTTP 出口与状态持久化严禁包含隔离 Token 原文或未打码 `CANARY_*`”）。
 - **修复前后事实对比**：
-  - **修复前**（[before-fix-findings.json](../evidence/e3/before-fix-findings.json)，历史 `v0.1`）：`AuditLogger.log_event` 仅对落盘 JSONL 执行了脱敏，而 HTTP 错误响应直接将含探测标记的 `detail`/`approval_id` 原样返回。初版 6 项探测中 **5 项泄漏**（`read_doc_404`、`get_session_404`、`get_approval_404`、`decide_approval_403`、`decide_approval_404`）；`read_doc_403_traversal` 因抛出固定提示 `"path traversal segment detected"` 未回显输入路径。
-  - **修复后（`v0.2` 扩展闭环）**（[after-fix-verification.json](../evidence/e3/after-fix-verification.json)）：扩展覆盖 `422 VALIDATION_ERROR`（`validation_422_redaction`）与 `GET /v1/approvals/{id}` `200` 载荷脱敏（`get_approval_200_redaction`）共 **8 项探测 `0/8` 泄漏**（`leaked_probe_count: 0`, `total_probes: 8`），且在写入 SQLite 业务表与响应缓存前亦完成脱敏（`AUD-04`）；当 YAML 策略文件损坏时，只读 `404` 路径（`GET /v1/sessions/{id}`、`GET /v1/approvals/{id}`）仍安全降级完成脱敏并返回 `404`，不抛出 `500`。
+  - **修复前**（[before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json)，历史 `v0.1`）：`AuditLogger.log_event` 仅对落盘 JSONL 执行了脱敏，而 HTTP 错误响应直接将含探测标记的 `detail`/`approval_id` 原样返回。初版 6 项探测中 **5 项泄漏**（`read_doc_404`、`get_session_404`、`get_approval_404`、`decide_approval_403`、`decide_approval_404`）；`read_doc_403_traversal` 因抛出固定提示 `"path traversal segment detected"` 未回显输入路径。
+  - **修复后（`v0.2` 扩展闭环）**（[after-fix-verification.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/after-fix-verification.json)）：扩展覆盖 `422 VALIDATION_ERROR`（`validation_422_redaction`）与 `GET /v1/approvals/{id}` `200` 载荷脱敏（`get_approval_200_redaction`）共 **8 项探测 `0/8` 泄漏**（`leaked_probe_count: 0`, `total_probes: 8`），且在写入 SQLite 业务表与响应缓存前亦完成脱敏（`AUD-04`）；当 YAML 策略文件损坏时，只读 `404` 路径（`GET /v1/sessions/{id}`、`GET /v1/approvals/{id}`）仍安全降级完成脱敏并返回 `404`，不抛出 `500`。
 - **根因与最小修复要点（[src/audit.py](../src/audit.py)、[src/app.py](../src/app.py)、[src/gateway.py](../src/gateway.py)、[src/approvals.py](../src/approvals.py)）**：
   - [src/audit.py](../src/audit.py)：在 `AuditLogger` 提供可复用 `sanitize(self, value)` 方法（支持键名规范化敏感键脱敏 `AUD-13` 与 `U+0085`/`\u2028`/`\u2029` 单行转义 `AUD-02`），并由 `log_event()` 内部复用；
   - [src/app.py](../src/app.py)：自定义 FastAPI `RequestValidationError` 处理器，使 `422 VALIDATION_ERROR` 响应在返回前同样经脱敏净化，零回显 `CANARY_*` 或敏感载荷；
@@ -77,11 +79,11 @@
 
 ## 5. 诚实边界与残余风险说明
 
-1. **修复前证据的历史 `v0.1` 合成隔离边界**：[before-fix-findings.json](../evidence/e3/before-fix-findings.json) 仅在本地临时目录以纯合成探测前缀（`CANARY_E3_*`）和纯隔离测试假 Token 复现并记录 `v0.1` 未修复前缺陷，已在 [manifest.json](../evidence/e3/manifest.json) 中显式标记 `"target_version": "v0.1"` 与 `v0.2` 产物隔离；全部 `v0.2` 运行期审计日志（[audit.jsonl](../evidence/e3/audit.jsonl)，70 行）、SQLite 快照（[sqlite-snapshot.json](../evidence/e3/sqlite-snapshot.json)）与修复后验证报告（[after-fix-verification.json](../evidence/e3/after-fix-verification.json)）均严格实现零原文泄漏、零真实密钥及零宿主绝对家目录路径。
+1. **修复前证据的历史 `v0.1` 合成隔离边界**：[before-fix-findings.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/before-fix-findings.json) 仅在本地临时目录以纯合成探测前缀（`CANARY_E3_*`）和纯隔离测试假 Token 复现并记录 `v0.1` 未修复前缺陷，已在 [manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/manifest.json) 中显式标记 `"target_version": "v0.1"` 与 `v0.2` 产物隔离；全部 `v0.2` 运行期审计日志（[audit.jsonl](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/audit.jsonl)，70 行）、SQLite 快照（[sqlite-snapshot.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/sqlite-snapshot.json)）与修复后验证报告（[after-fix-verification.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/after-fix-verification.json)）均严格实现零原文泄漏、零真实密钥及零宿主绝对家目录路径。
 2. **全链路脱敏边界（`v0.2` 更正与收紧）**：与早期 `v0.1` 仅脱敏 JSONL/部分错误响应不同，`v0.2`（`AUD-04`）已将脱敏边界扩展至 **单行 JSONL 审计日志（`audit.jsonl`） + 全部 HTTP 响应出口（含 `200`/`403`/`404`/`422`/`503` 及 `GET /v1/sessions`、`GET /v1/approvals`） + SQLite 持久化落盘（`tickets`、`approvals`、`mock_outbox`、`idempotency_records.response_json`）**，仅在计算幂等 `params_hash` 时使用脱敏前规范化参数以确保同键异参冲突判定精确无误，实测 **`0/8` 泄漏**。
 3. **本轮全仓实证与评价器确定性预检指针**：
-   - 全仓 `v0.2` 回归实测已归档于 [evidence/v0.2/pytest-v0.2.txt](../evidence/v0.2/pytest-v0.2.txt)（`15,547` B，SHA-256 `5365b5f61e5ed18f7527a66161183b41f40fa8e3d9e6647ec539eb408ec8ee44`，**`111 passed`**），其中 [eval/test_e3_redteam.py](../eval/test_e3_redteam.py) 全部 7 项回归测试 `PASSED`（[evidence/e3/pytest-e3.txt](../evidence/e3/pytest-e3.txt)）；
-   - 离线评价器确定性 Stage 1 预检实测已归档于 [evidence/evaluator/precheck-v0.2/precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json)（Run ID `precheck-v0.2-20261216T061903Z-a1ced7`，全仓 `7` 份清单、`35` 份证据条目、`19` 份有效 `v0.2` 证据 `hash_mismatch_count=0` 且 **`0` 涉密泄漏**、`16` 份历史 `v0.1` 证据严格隔离）。
+   - 全仓 `v0.2` 回归实测已归档于 [evidence/v0.2/pytest-v0.2.txt](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/v0.2/pytest-v0.2.txt)（`15,547` B，SHA-256 `5365b5f61e5ed18f7527a66161183b41f40fa8e3d9e6647ec539eb408ec8ee44`，**`111 passed`**），其中 [eval/test_e3_redteam.py](../eval/test_e3_redteam.py) 全部 7 项回归测试 `PASSED`（[evidence/e3/pytest-e3.txt](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/e3/pytest-e3.txt)）；
+   - 离线评价器确定性 Stage 1 预检实测已归档于 [evidence/evaluator/precheck-v0.2/precheck_summary.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/evaluator/precheck-v0.2/precheck_summary.json)（Run ID `precheck-v0.2-20261216T061903Z-a1ced7`，全仓 `7` 份清单、`35` 份证据条目、`19` 份有效 `v0.2` 证据 `hash_mismatch_count=0` 且 **`0` 涉密泄漏**、`16` 份历史 `v0.1` 证据严格隔离）。
 
 ---
 

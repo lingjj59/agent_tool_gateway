@@ -1,5 +1,7 @@
 # 轻量评价 Agent K1–K6 校准分析与边界报告
 
+> **历史技术记录**　保留 12 月 16 日签署时的统计与来源。旧版归档链接固定到当时的仓库快照。12 月 29 日完成新版 14 项合约的确定性预检，未在线复评，详见[当前课程报告](../reports/07-评价Agent设计与校准.md)。
+
 > MockTransport 校准通过只证明流程与后置门禁可用，不证明真实模型判断能力。
 
 - **所属阶段**：第 4 步（`evaluator/`）· `O3 可信验证` / `O7 风险与边界声明`
@@ -76,7 +78,7 @@
 | **`AUD-24`** | [evaluator/pipeline.py](../evaluator/pipeline.py) | 反截断全量扫描：在 Stage 2 上下文截断前，对完整原始文件内容执行 `scan_unredacted_secrets` 与 `scan_counterexample_signals`，避免尾部失败或泄密躲过截断窗口。 |
 | **`AUD-25`** | [evaluator/pipeline.py](../evaluator/pipeline.py) | 封闭 Stage 3 后置校验漏洞：显式校验顶层必须存在 `score_suggestion: null` 与 `human_signoff: "pending"`；拦截重复/未知 `req_id`；阻止 `target_claim` 冒充 `OBSERVED` 拿 `PASS`；要求 `FAIL` 裁决至少绑定 1 份有效同版本非自述证据。 |
 | **`AUD-26`** | [evaluator/cli.py](../evaluator/cli.py) | 校准套件强制断言：凡预期为 `INSUFFICIENT_EVIDENCE` 的用例，`minimal_followup` 必须非空。 |
-| **`AUD-27`** | [evaluator/cli.py](../evaluator/cli.py) / [gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json) | 零 `subprocess` 纯文件读取 `.git/HEAD`（兼容 worktree 与 `packed-refs`）、出站零宿主绝对家目录路径，并新增覆盖全里程碑 `M1`–`M6` 的 14 条需求释放合同 `gateway_v0.2_release_contract.json`（`contract_version: "2026-12-15-v2"`，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`）。 |
+| **`AUD-27`** | [evaluator/cli.py](../evaluator/cli.py) / [gateway_v0.2_release_contract.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evaluator/contracts/gateway_v0.2_release_contract.json) | 零 `subprocess` 纯文件读取 `.git/HEAD`（兼容 worktree 与 `packed-refs`）、出站零宿主绝对家目录路径，并新增覆盖全里程碑 `M1`–`M6` 的 14 条需求释放合同 `gateway_v0.2_release_contract.json`（`contract_version: "2026-12-15-v2"`，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`）。 |
 
 ### 5.2 加固版 `K2`–`K6` 校准夹具升级（去除表面提示词依赖）
 
@@ -89,12 +91,12 @@
 
 ### 5.3 干净工作树 `v0.2` Stage 1 确定性预检实测（`precheck-v0.2`）
 
-| 预检字段 | 实测归档值（核对自 [precheck_summary.json](../evidence/evaluator/precheck-v0.2/precheck_summary.json) 与 [manifest.json](../evidence/evaluator/precheck-v0.2/manifest.json)） |
+| 预检字段 | 实测归档值（核对自 [precheck_summary.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/evaluator/precheck-v0.2/precheck_summary.json) 与 [manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/evaluator/precheck-v0.2/manifest.json)） |
 | :--- | :--- |
 | **Run ID** | `precheck-v0.2-20261216T061903Z-a1ced7` |
 | **记录时间 (UTC)** | `2026-12-16T06:19:03.514831Z` |
 | **代码 / 证据提交与工作树** | `code_git_head: 2e275a6ed273e584f8651f523bbe59d8b028ddf5`｜`evidence_git_head: cc2c9b825beab1c382d9604614d405ae194e7379`｜`git_dirty: false` |
-| **释放合同** | [gateway_v0.2_release_contract.json](../evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`14` 条需求，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`） |
+| **释放合同** | [gateway_v0.2_release_contract.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evaluator/contracts/gateway_v0.2_release_contract.json)（`contract_version: "2026-12-15-v2"`，`14` 条需求，SHA-256 `9846197945a035ea7147fa906a8b51ee01f559f7cae650886ff86c4597cdffb4`） |
 | **清单与产物统计** | `total_manifests=7`｜`total_evidence_items=35`｜**`valid_same_version_count=19`**（全部 `v0.2`）｜**`wrong_version_count=16`**（全部历史 `v0.1` 严格隔离）｜**`hash_mismatch_count=0`** |
 | **涉密与完整性门禁** | `rejected_manifest_entries=[]`｜`truncated_evidence_ids=[]`｜**`v0.2` 有效证据 `0` 涉密泄漏**（唯一标记 `HOST_TOKEN_LITERAL` + `UNREDACTED_CANARY` + `UNMITIGATED_FINDING_REPRODUCED` 的文件为被隔离的历史修复前样本 `e3/before-fix-findings.json`，`target_version="v0.1"`） |
 | **产物校验** | `precheck_summary.json`：`13,659` B，SHA-256 `2e307c7e2d0f25c5f3091889e69447995af41393702dfcd7d6ad422587f21ded` |

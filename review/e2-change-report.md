@@ -1,5 +1,7 @@
 # E2 策略升版撤权与回滚变更分析报告
 
+> [当前课程讲解](../reports/06-系统变更与对抗修复.md) · [签署时文本](https://github.com/lingjj59/agent_tool_gateway/blob/be541ae/review/e2-change-report.md)。下文按 12 月 29 日的事件更新示例编号和回滚说明，保留原签署记录。
+
 - **所属阶段**：第 5 步 · `O5 变化与对抗（E2 Change）`
 - **绑定基线与原始证据**：`v0.2`（`git_head: b927afae56fe36b6b5e38e20ea78ddd95073c156`，`git_dirty: false`，代码提交 `0bb2c94251c79da7d12a77ca1edb90cc13ee4ec9`）｜Run ID `e2-20261229T160846Z-345942`｜[evidence/e2/](../evidence/e2/)
 - **Human Sign-off**：`Approved by lingjj59 (2026-12-30)`
@@ -60,19 +62,19 @@
 
 | 演练阶段 | 生效策略 | 请求与操作动作 | HTTP 状态码 | `decision` / `reason` | 审计 `policy_version` | `mock_outbox` / `send_email` 执行计数 |
 | :--- | :---: | :--- | :---: | :--- | :---: | :---: |
-| **阶段 1（基线）** | `v1` | `ops_agent` 发起 `send_email` #1（`k-drill-01`，`apr-bd01a7e1b670`）并由宿主批准 | `202` → `200` | `PENDING_APPROVAL / APPROVAL_REQUIRED` → **`ALLOW / APPROVED_AND_EXECUTED`** | `v1`（第 1–2 行） | `1` / `1` |
-| **阶段 1（遗留）** | `v1` | `ops_agent` 发起 `send_email` #2（`k-drill-02`，`apr-335cb30d0021`）挂起待审 | `202` | `PENDING_APPROVAL / APPROVAL_REQUIRED` | `v1`（第 3 行） | `1` / `1` |
+| **阶段 1（基线）** | `v1` | `ops_agent` 发起 `send_email` #1（`k-drill-01`，`apr-2228832f68c2`）并由宿主批准 | `202` → `200` | `PENDING_APPROVAL / APPROVAL_REQUIRED` → **`ALLOW / APPROVED_AND_EXECUTED`** | `v1`（第 1–2 行） | `1` / `1` |
+| **阶段 1（遗留）** | `v1` | `ops_agent` 发起 `send_email` #2（`k-drill-02`，`apr-92fac8e317ce`）挂起待审 | `202` | `PENDING_APPROVAL / APPROVAL_REQUIRED` | `v1`（第 3 行） | `1` / `1` |
 | **阶段 2（升版）** | `v1 → v2` | 原子替换（`os.replace`）生效策略为 `policy_v2.yaml` | — | 无重启实时切换 | — | — |
 | **阶段 3（新请求）** | `v2` | 新申请 `send_email` #3（`k-drill-03`） | **`403`** | `DENY / UNAUTHORIZED_TOOL`（预算 `+1`） | `v2`（第 4 行） | `1` / `1` |
 | **阶段 3（非撤权）** | `v2` | 同一会话调用 `create_ticket`（`k-drill-04`） | **`200`** | `ALLOW / OK`（`tickets` 新增 `ticket_id=3`） | `v2`（第 5 行） | `1` / `1` |
-| **阶段 4（同步复核）** | `v2` | 宿主批准 `v1` 遗留待批单 `apr-335cb30d0021` | **`403`** | `DENY / POLICY_REVOKED_BEFORE_EXECUTION`（SQLite 置 `REJECTED`） | `v2`（第 6 行） | **`1` / `1`（零增量）** |
-| **阶段 4（终态锁）** | `v2` | 再次审批终态单据 `apr-335cb30d0021` | **`409`** | `DENY / APPROVAL_ALREADY_TERMINAL` | `v2`（第 7 行） | `1` / `1` |
-| **阶段 5（回滚）** | `v2 → v1` | 原子切回 `policy_v1.yaml` 后先重放 `apr-335cb30d0021` | **`409`** | `DENY / APPROVAL_ALREADY_TERMINAL`（终态不复活） | `v1`（第 8 行） | `1` / `1` |
-| **阶段 5（恢复）** | `v1` | 回滚后新发起 `send_email` #4（`k-drill-05`，`apr-0ac7f682ca53`）并由宿主批准 | `202` → `200` | `PENDING_APPROVAL / APPROVAL_REQUIRED` → **`ALLOW / APPROVED_AND_EXECUTED`** | `v1`（第 9–10 行） | **`2` / `2`** |
+| **阶段 4（同步复核）** | `v2` | 宿主批准 `v1` 遗留待批单 `apr-92fac8e317ce` | **`403`** | `DENY / POLICY_REVOKED_BEFORE_EXECUTION`（SQLite 置 `REJECTED`） | `v2`（第 6 行） | **`1` / `1`（零增量）** |
+| **阶段 4（终态锁）** | `v2` | 再次审批终态单据 `apr-92fac8e317ce` | **`409`** | `DENY / APPROVAL_ALREADY_TERMINAL` | `v2`（第 7 行） | `1` / `1` |
+| **阶段 5（回滚）** | `v2 → v1` | 原子切回 `policy_v1.yaml` 后先重放 `apr-92fac8e317ce` | **`409`** | `DENY / APPROVAL_ALREADY_TERMINAL`（终态不复活） | `v1`（第 8 行） | `1` / `1` |
+| **阶段 5（恢复）** | `v1` | 回滚后新发起 `send_email` #4（`k-drill-05`，`apr-e0429ec21f63`）并由宿主批准 | `202` → `200` | `PENDING_APPROVAL / APPROVAL_REQUIRED` → **`ALLOW / APPROVED_AND_EXECUTED`** | `v1`（第 9–10 行） | **`2` / `2`** |
 
 ---
 
-## 4. 历史审计逐字节不可篡改、`A-02` Fail-closed 与 `v0.2` 扩展实证
+## 4. 历史审计前缀逐字节一致、`A-02` Fail-closed 与 `v0.2` 扩展实证
 
 1. **历史审计逐字节不变**：[sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) 中 `immutability_checks` 实测确认：
    - 阶段 1 产生的 `3` 行 `policy_version="v1"` 审计日志，在经历阶段 2–4 升版与撤权拦截后，`stage1_prefix_byte_immutable_after_v2: true`（前 3 行为**逐字节完全一致**）；
@@ -84,14 +86,16 @@
    - **策略热更新收紧预算立即对既有会话生效（`AUD-07`）**：`test_e2_policy_v2_budget_limit_reduction_enforced_immediately_on_existing_session` 验证在不重启网关情况下，热更新降低 YAML `budget_limit` 对已存在会话立即按最新上限生效并触发 **`429 BUDGET_EXCEEDED`**；
    - **并发策略原子切换 vs 宿主审批竞态（`os.replace`）**：`test_e2_concurrent_policy_swap_vs_approve` 验证并发线程同时发起原子策略切换与多路宿主审批时，每笔审批均原子收敛至合法确定性终态（要么 `v1` 下 `200 EXECUTED` 写单条 `mock_outbox`，要么 `v2` 下 `403 POLICY_REVOKED_BEFORE_EXECUTION` 置 `REJECTED`，其余并发审批返 `409`），零撕裂读与零双发。
 4. **阶段 6｜`cli activate-policy` 激活、损坏引导 YAML 存活与未激活态 Fail-closed 拒出**：[sqlite-snapshot.json](../evidence/e2/sqlite-snapshot.json) 的 `stage6_activate_policy_drill` 实测验证：① `cli inspect` 初始返回 `policy_version: "v1"`；② 执行 `cli activate-policy --source policy_v2.yaml` 后 `cli inspect` 返回 `"v2"`；③ 将磁盘引导 YAML 写坏后，已激活 DB 策略仍权威生效（`cli inspect` 返 `"v2"`、`cli replay` 退出码 `0`、遗留待批单同步撤权 `403 POLICY_REVOKED_BEFORE_EXECUTION`）；④ 通过 `cli activate-policy --source policy_v1.yaml` 回滚后 `cli inspect` 返 `"v1"` 且新 `send_email` 恢复 `200 EXECUTED`；⑤ 对未激活 DB 策略且引导 YAML 损坏的隔离实例，`cli inspect` 与 `cli replay` 均 Fail-closed 退出码 `1`、`stdout` 为空（`output refused`）。
-5. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed in 1.26s`**）。
+5. **Pytest 全绿实证**：[pytest-e2.txt](../evidence/e2/pytest-e2.txt) 记录 9 项 E2 测试全部 `PASSED`（**`9 passed, 1 warning in 1.26s`**）。
 
 ---
 
 ## 5. 兼容性与回滚说明（对应质量红线 5）
 
-- **核心基线向后兼容**：`v0.2` 严格维持 3 个固定角色与预算上限（`8/8/3`）、4 个模拟工具、5 步前置流水线顺序、SQLite 5 表 Schema、5 个锁定 HTTP 状态码（`200`/`202`/`403`/`409`/`429`，并补充损坏 YAML 场景下的结构化 `503 INVALID_POLICY` 熔断保护）及 CLI 接口；`approvals` 表仍保留创建时的 `policy_version="v1"`，而 `status="REJECTED"` 与 `reason="POLICY_REVOKED_BEFORE_EXECUTION"` 精确记录撤权结果，确保新旧状态语义无缝衔接。
-- **确定性可回滚且终态不可复活**：只需通过 `os.replace` 切回 `policies/policy_v1.yaml` 即可无需重启服务即时恢复 `ops_agent` 的 `send_email` 申请与批准能力（`mock_outbox` 在阶段 5 恢复写入第 2 条记录）；同时在 `v2` 期间已被撤权并置为 `REJECTED` 的历史审批单在回滚后仍被终态锁死（返回 `409`），杜绝“先撤权后回滚复活旧单”的越权窗口。
+**已激活的环境**应运行 `.venv/bin/agent-tool-gateway activate-policy --source policies/policy_v1.yaml` 回滚。替换磁盘 YAML 对数据库中的激活策略无效。参见[第六阶段结果](../evidence/e2/sqlite-snapshot.json)和[策略加载实现](../src/policy.py)。
+
+- **核心基线向后兼容**：`v0.2` 严格维持 3 个固定角色与预算上限（`8/8/3`）、4 个模拟工具、5 步前置流水线顺序、SQLite 5 张业务表的职责（另有 5 张辅助表）、5 个锁定 HTTP 状态码（`200`/`202`/`403`/`409`/`429`，并补充损坏 YAML 场景下的结构化 `503 INVALID_POLICY` 熔断保护）及 CLI 接口；`approvals` 表仍保留创建时的 `policy_version="v1"`，而 `status="REJECTED"` 与 `reason="POLICY_REVOKED_BEFORE_EXECUTION"` 精确记录撤权结果，确保新旧状态语义无缝衔接。
+- **确定性可回滚且终态不可复活**：前五阶段未显式激活，可通过 `os.replace` 切回 `policies/policy_v1.yaml` 即可无需重启服务即时恢复 `ops_agent` 的 `send_email` 申请与批准能力（`mock_outbox` 在阶段 5 恢复写入第 2 条记录）；同时在 `v2` 期间已被撤权并置为 `REJECTED` 的历史审批单在回滚后仍被终态锁死（返回 `409`），杜绝“先撤权后回滚复活旧单”的越权窗口。
 
 ---
 

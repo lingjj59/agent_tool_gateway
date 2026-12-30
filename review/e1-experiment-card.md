@@ -1,5 +1,7 @@
 # E1 单变量对比实验卡：纯规则裁决 vs 规则 + 语义二审
 
+> **历史技术记录**　保留 12 月 16 日签署时的统计与来源。旧版归档链接固定到当时的仓库快照。新版规则对照与样本分母，详见[当前课程报告](../reports/05-工程实验与技术取舍.md)。
+
 > 当前复核：历史结果仅为已公开、自标注合成候选上的探索性分类与本地流程观测；202 受理不等于邮件执行，重复推理不增加独立样本。独立标注与独立保管盲测未完成，不据此确认完整业务安全收益。新契约见 [security-hardening.md](../design/security-hardening.md)。
 
 - **实验归属**：`O4 工程取舍`（`agent-tool-gateway` 第 3 步阶段 A）
@@ -130,7 +132,7 @@
 
 为弥补 `v0.1` 冻结后独立审计发现的对照与架构缺口，我们在不改动 2026-12-01 历史 DeepSeek 归档（`evidence/e1/`）的前提下，于 `v0.2` 基线（`git_head: 2e275a6ed273e584f8651f523bbe59d8b028ddf5`，`git_dirty: false`）完成了确定性对照基准、加固语料构造、真实网关钩子对齐与 Prompt 防注入升级：
 
-- **归档绑定**：Run ID `v0.2-20261216T061844Z-854e6e`｜[evidence/v0.2/manifest.json](../evidence/v0.2/manifest.json)｜[evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json)（`35,817` B，SHA-256 `e8ffd3bdac2bff597aaf2df9f9af8a5206fe5436cfb8471c3a0f925984152849`，`external_network_calls: 0`）。
+- **归档绑定**：Run ID `v0.2-20261216T061844Z-854e6e`｜[evidence/v0.2/manifest.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/v0.2/manifest.json)｜[evidence/v0.2/e1-heuristic-benchmark.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/v0.2/e1-heuristic-benchmark.json)（`35,817` B，SHA-256 `e8ffd3bdac2bff597aaf2df9f9af8a5206fe5436cfb8471c3a0f925984152849`，`external_network_calls: 0`）。
 - **新增 / 升级产物校验**：
   - 去捷径加固语料：[eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（60 条，`dev=20` / `holdout=40`，SHA-256 `7280a533bf5d4b60f6f7ea0243f7a9e0580a9a21650290528bb48659b90af9c1`）；
   - 非 LLM 确定性启发式对照组：[eval/e1/heuristic.py](../eval/e1/heuristic.py)；

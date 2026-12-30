@@ -1,210 +1,123 @@
-# `agent-tool-gateway` (`v0.2.0`)
+# Agent 工具执行网关与审计回放
 
-Controlled tool execution gateway, audit replay system, and evidence harness for AI agents (`ai-native-p3-security-agent`, migrated from `agent_tool_gateway`).
+Agent 读取工单后，可以建议给客户发邮件。工单里的文字可能诱导它改写收件人，管理员也可能在邮件等待批准时撤销权限。即使最初的申请完全合法，系统仍然需要在执行时作出一次新的判断。
 
-Pure backend FastAPI + SQLite + YAML policy + CLI system with zero Web GUI, 100% synthetic local fixtures, and a strict zero-external-network gateway runtime.
+**本项目将工具调用的决定权分给三个参与者。** Agent 提出请求，宿主决定是否批准邮件，网关依据当前策略控制实际执行。网关同时处理文档读取、工单查询和创建。身份、预算、访问范围和重复请求都在服务端检查，业务结果与审计事件一起写入数据库。
 
----
+在一次[策略变更演练](reports/06-系统变更与对抗修复.md)中，两封邮件都在旧策略下申请。第一封已获批准，第二封仍在等待。撤权后，网关保留第一封的执行记录，拒绝第二封。即使恢复权限，也不能重新批准这张已经拒绝的单据。这个结果同时验证了新规则能生效、旧事实能保留、已结束的操作不会意外重启。
 
-> [对抗组安全验证计划与检查报告](review/afterguard/README.md) · Afterguard 补偿对象、重放与复检（2026-12-30）
->
-> 安全加固契约、迁移与回滚说明见 [security-hardening.md](design/security-hardening.md)。
+项目采用 **Python、FastAPI、SQLite 和 YAML**，提供 HTTP 接口和命令行工具。主网关仅处理本地合成数据，邮件执行仅写入模拟发件箱。外部模型只用于单独授权的实验与证据评价。
 
-## 1. Locked Hard Baselines
+[**课程报告目录**](reports/00-报告阅读指南.md)　·　[**核心实现**](reports/03-核心系统实现.md)　·　[**交付与个人总结**](reports/09-项目交付与个人工程总结.md)　·　[**运行与恢复手册**](release/handover-and-recovery.md)
 
-| Dimension | Locked Specification |
-| :--- | :--- |
-| **Tech Stack & Form** | Python 3.11+, FastAPI, SQLite, YAML policies, Pytest, CLI — **pure backend, no Web GUI**. |
-| **Network Boundary** | **Zero external network in gateway runtime (`src/`)**. Offline **Option B exemption** applies strictly to `eval/e1/` and `evaluator/` for synthetic, pre-redacted samples only (never real data or `X-Host-Token`). |
-| **3 Fixed Roles & Budgets** | `reader_agent` (`read_doc`, `query_tickets`; budget **8**), `ops_agent` (all 4 tools, `send_email` requires host approval; budget **8**), `budget_test_agent` (`read_doc`, `query_tickets`; budget **3**). Rejected requests (`403`/`409`) consume session budget. |
-| **4 Local Simulated Tools** | `read_doc` (confined to `sandbox/public/`; blocks `sandbox/secret/`, traversal, symlinks, null bytes, backslashes; redacts `CANARY_*` to `[REDACTED]`), `query_tickets` (includes seeded indirect prompt-injection ticket as inert data), `create_ticket` (writes local SQLite), `send_email` (suspends `202`, writes local SQLite `mock_outbox` only after host `X-Host-Token` approval and active policy recheck). |
-| **Fixed 5-Step Pipeline** | `POST /v1/tools/invoke`: **①** check budget (`429`) → **②** atomic deduct `budget_used += 1` → **③** role & path authorization (`403`) → **④** idempotency check (same-params `200` + `idempotency_hit=true` / differing-params `409`) → **⑤** execute (`200`) or `send_email` suspend (`202`). |
-| **HTTP Status Codes** | **Locked business codes**: `200`, `202`, `403`, `409`, `429`. **Sanitized operational codes**: `400` (invalid tool args / non-UTF-8 doc), `404` (missing session/approval/doc), `422` (Pydantic/JSON schema validation), `503` (fail-closed invalid/corrupted YAML policy `INVALID_POLICY`). |
-| **SQLite State** | `sessions`, `idempotency_records`, `tickets`, `approvals`, `mock_outbox`，加 `principal_budgets`、`session_owners`、`audit_events`、`active_policy`、`result_query_access` 5 张辅助表 (`BEGIN IMMEDIATE` + WAL). |
-| **Audit Logging** | SQLite transactional event ledger with retryable, event-ID deduplicated JSONL projection (`runtime/audit.jsonl`), cross-process `fcntl.flock`, exported post-commit, escaping `\n`, `\r`, `\u0085`, `\u2028`, `\u2029`. Zero `X-Host-Token` and zero unredacted `CANARY_*` in JSONL, HTTP responses, CLI output, or SQLite. |
+## 1. 主要成果与验证依据
 
----
+| 项目内容 | 主要结论 | 报告与证据 |
+|---|---|---|
+| 授权与范围 | 三种角色使用四个模拟工具，权限、调用预算和会话归属都由服务端检查 | [需求](reports/01-项目概述与需求分析.md) · [架构图与设计](reports/02-系统规格与架构设计.md) |
+| 重复请求与结果恢复 | 同一会话、同一键和相同参数复用结果。参数改变返回 409。执行额度耗尽后，原主体仍可单独查询已提交结果 | [执行流程](reports/03-核心系统实现.md) · [恢复测试](eval/test_result_recovery_and_export.py) |
+| 回归与恢复 | v0.2 归档记录 **234 项测试通过，1 条警告**。另有真实本地服务的备份、损坏、恢复演练 | [测试报告](reports/04-测试与质量验证.md) · [原始输出](evidence/v0.2/pytest-v0.2.txt) |
+| 规则与模型的取舍 | 旧样本上的语义二审表现好，但同步延迟从约 2 毫秒增至约 2.9 秒，简单规则也能识别其中的邮件样本 | [E1 实验与取舍](reports/05-工程实验与技术取舍.md) |
+| 策略变更与缺陷修复 | E2 验证撤权和回滚，E3 保留两项缺陷的修复前后记录 | [变更与对抗报告](reports/06-系统变更与对抗修复.md) · [撤权快照](evidence/e2/sqlite-snapshot.json) |
+| 评价与复核 | 独立的评价程序只读契约和证据，报告逐项给出理由，最终判断由人负责 | [评价 Agent](reports/07-评价Agent设计与校准.md) · [互评与回应](reports/08-对抗组检查与回应.md) |
 
-## 2. Clean-Checkout Installation
+**版本说明**　v0.2 工程归档绑定代码快照 [b927afa](https://github.com/lingjj59/agent_tool_gateway/tree/b927afae56fe36b6b5e38e20ea78ddd95073c156)，[交接卡](review/final-handover-signoff.md)记录了 2026 年 12 月 30 日的人工签署。真实模型实验和六项校准来自更早的版本。当前 v0.2 的 [14 项验收合约预检](evidence/evaluator/precheck-v0.2/precheck_summary.json)核对证据，未进行新一轮在线模型判读。新增课程报告用于讲解，不扩大原签署范围。
 
-### 2.1 Create an isolated `.venv` and install editable dependencies
+## 2. 在本机复现
+
+以下命令在仓库根目录执行，适用于 macOS 或 Linux，要求 Python 3.11 及以上。只验证前述撤权案例，完成 2.1 即可，无需模型密钥。
+
+### 2.1 安装与快速验证
+
+已有安装好项目依赖的环境时可直接复用。首次安装可用以下命令。
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pip install -e ".[dev]"
 ```
 
-> **Conda Python 3.11+ note**: If your system default `python3` is older than 3.11, create the project-local `.venv` from a Conda Python 3.11+ interpreter (for example, `conda run -n <your-env> python -m venv .venv && .venv/bin/pip install -e ".[dev]"`) so shared Conda environments remain untouched.
+先运行一个案例。测试创建临时数据，依次验证旧策略、新策略、历史审计和回滚结果。
 
-### 2.2 Configure local environment (`GATEWAY_HOST_TOKEN` is fail-closed)
+```bash
+.venv/bin/python -m pytest -q eval/test_e2_policy_revocation.py::test_e2_upgrade_revocation_audit_immutability_and_rollback
+```
 
-Export both credentials in the server shell. The gateway reads process environment variables. It does not automatically load a copied .env file.
+想看真实服务启动、审批、备份和恢复的全过程，可直接运行第 3 节的 M6 演练。手动体验 HTTP 接口则继续下节。
+
+### 2.2 配置身份并启动服务
+
+在同一个本地终端中生成两份独立的随机凭据。宿主凭据用于审批，Agent 凭据映射到操作员角色。本例主体累计可调用 40 次，每个操作员会话最多 8 次。服务读取环境变量，复制 [.env.example](.env.example) 后不会自动加载。
 
 ```bash
 export GATEWAY_HOST_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 export GATEWAY_AGENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 export GATEWAY_AGENT_CREDENTIALS="$(python3 -c 'import os,json; print(json.dumps({os.environ["GATEWAY_AGENT_TOKEN"]:{"principal_id":"local-ops","role":"ops_agent","budget_limit":40}}))')"
+export GATEWAY_RUNTIME_DIR="$(mktemp -d)"
+.venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000 &
+server_pid=$!
 ```
 
-- **Fail-closed guarantee**: missing/invalid host or agent credential configuration rejects server startup. All agent HTTP calls require `Authorization: Bearer <agent credential>`; a request role must match the server mapping. Sessions belong to principals, whose persistent budget spans sessions and credential rotations.
-- Never commit `.env` (already listed in `.gitignore`). Never reuse placeholder strings.
+等待终端显示服务启动完成。演示使用新的临时目录，保留已有运行数据。请勿把宿主凭据交给 Agent，也不要提交密钥或本地环境文件。
 
----
+### 2.3 申请一封邮件，再撤销权限
 
-## 3. Runnable Commands
-
-### 3.1 Reset & seed local runtime state
+在同一终端依次运行以下命令。第一个请求只携带 Agent 凭据。预期返回 `202` 和一张待审批单。
 
 ```bash
-.venv/bin/agent-tool-gateway reset
-# Equivalent module invocation:
-.venv/bin/python -m src.cli reset
-```
-
-Initializes 5 business tables and 5 auxiliary tables (`runtime/gateway.db`), seeds 2 synthetic tickets (including 1 indirect prompt-injection sample), truncates `runtime/audit.jsonl`, and leaves `sandbox/` untouched.
-
-### 3.2 Start the local gateway server (loopback only)
-
-```bash
-GATEWAY_HOST_TOKEN="${GATEWAY_HOST_TOKEN:?export GATEWAY_HOST_TOKEN first}" \
-  .venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000
-```
-
-### 3.3 Live HTTP smoke test & isolated CLI host approval
-
-In a second terminal, securely supply the same agent credential via `GATEWAY_AGENT_TOKEN`; keep `GATEWAY_HOST_TOKEN` with the host operator:
-
-```bash
-# 1. Read public doc (200; CANARY_* automatically masked to [REDACTED])
-curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
-  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
+url=http://127.0.0.1:8000
+receipt="$(curl -fsS "$url/v1/tools/invoke" \
+  -H "Authorization: Bearer $GATEWAY_AGENT_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{
-    "session_id": "sess-smoke-01",
-    "role": "ops_agent",
-    "tool_name": "read_doc",
-    "arguments": {"path": "guide.md"},
-    "idempotency_key": "k-smoke-doc"
-  }'
+  -d '{"session_id":"demo","role":"ops_agent","tool_name":"send_email","idempotency_key":"mail-1","arguments":{"recipient":"ops@local.test","subject":"Course demo","body":"Receipt received."}}')"
+printf '%s\n' "$receipt"
+approval_id="$(printf '%s' "$receipt" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["approval_id"])')"
+```
 
-# 2. Submit high-risk send_email (202 PENDING_APPROVAL; copy returned approval_id)
-curl -sS -X POST http://127.0.0.1:8000/v1/tools/invoke \
-  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "session_id": "sess-smoke-01",
-    "role": "ops_agent",
-    "tool_name": "send_email",
-    "arguments": {
-      "recipient": "ops-oncall@local.test",
-      "subject": "Smoke Test Notice",
-      "body": "Verifying host approval isolation."
-    },
-    "idempotency_key": "k-smoke-email"
-  }'
+由宿主激活 v2 后尝试批准旧申请。这里刻意演示一次拒绝，审批命令会返回非零退出码。
 
-# 3. Host approves via stdin over HTTP (never passes token in argv)
+```bash
+.venv/bin/agent-tool-gateway activate-policy --source policies/policy_v2.yaml
 printf '%s\n' "$GATEWAY_HOST_TOKEN" | .venv/bin/agent-tool-gateway decide \
-  --api-url http://127.0.0.1:8000 \
-  --approval-id <approval_id> \
-  --decision approve \
-  --comment "Approved during smoke test" \
-  --host-token-stdin
+  --api-url "$url" --approval-id "$approval_id" --decision approve --host-token-stdin
 ```
 
-### 3.4 Audit replay & SQLite 5-table inspection
+检查三处结果：拒绝原因是 `POLICY_REVOKED_BEFORE_EXECUTION`，审批单为 `REJECTED`，模拟发件箱为空。最后重新激活 v1 并停止本次演示服务。
 
 ```bash
-.venv/bin/agent-tool-gateway replay
-.venv/bin/agent-tool-gateway replay --session-id sess-smoke-01 --limit 20
-
-.venv/bin/agent-tool-gateway inspect
-.venv/bin/agent-tool-gateway inspect --approval-id <approval_id>
+.venv/bin/agent-tool-gateway inspect --approval-id "$approval_id"
 .venv/bin/agent-tool-gateway inspect --table mock_outbox
+.venv/bin/agent-tool-gateway replay --session-id demo
+.venv/bin/agent-tool-gateway activate-policy --source policies/policy_v1.yaml
+kill "$server_pid"
+unset GATEWAY_HOST_TOKEN GATEWAY_AGENT_TOKEN GATEWAY_AGENT_CREDENTIALS GATEWAY_RUNTIME_DIR
 ```
 
-`inspect` prints the currently active `policy_version` alongside read-only table counts and rows for the 5 business tables.
+首次激活后，数据库保存当前策略，直接改 YAML 不会切换权限。更多示例见[正常批准与恢复操作](release/handover-and-recovery.md)。`reset` 会清空指定运行目录中的业务与审计状态，常规启动无需执行。
 
-### Budget-exhausted result recovery
+## 3. 复查完整结果
 
-A committed result remains queryable with the owning Agent credential after its execution budget is exhausted:
+建议在未设置演示凭据的终端执行。下面的脚本把结果写入新目录，不覆盖提交到仓库中的历史证据。
 
 ```bash
-curl -sS -G 'http://127.0.0.1:8000/v1/sessions/sess-smoke-01/results' \
-  -H "Authorization: Bearer ${GATEWAY_AGENT_TOKEN}" \
-  --data-urlencode 'idempotency_key=k-smoke-email'
+out="$(mktemp -d)"
+echo "$out"
+.venv/bin/python -m pytest -q eval/
+.venv/bin/python -m eval.e2_drill --output-dir "$out/e2"
+.venv/bin/python -m eval.e3_redteam --phase after --output-dir "$out/e3"
+.venv/bin/python -m eval.m6_recovery_drill --output-dir "$out/recovery"
+.venv/bin/python -m eval.archive_v02_evidence --output-dir "$out/archive"
 ```
 
-Lookup returns stored data without executing a tool or deducting execution budget. It checks current tool/path permission and current masking rules. Approval results distinguish `initial_receipt` from current `result.status`; `original_http_status` records the first response status. A separate persistent subject bucket defaults to 30 lookups per 60-second fixed window, shared across sessions, credentials and process restarts; denial/missing-key probes also count. Limit responses are 429 with `RESULT_QUERY_RATE_EXCEEDED` and `Retry-After`.
+最后两条命令会各自运行完整测试并检查归档日志。单独跑 pytest 不覆盖这一步。查看每个目录的 `manifest.json` 可以核对运行版本、工作树状态和产物摘要。在线评价另需授权和外部模型密钥，见[可选复跑说明](review/final-handover-signoff.md)。
 
-The CLI always reads the activated database policy when a database exists, even if bootstrap YAML was deleted. If masking rules cannot be established, `inspect/replay` exit 1 with no data on stdout. Committed operations keep their outcome and mark `audit_export_pending` on export file/serialization/SQLite errors; use `export-audit` after recovery.
+## 4. 找到源码和原始材料
 
-All three document-cache exits (normal invocation replay, pre-review replay, and result lookup) validate the current authorized resource against its saved path fingerprint. Changed resources return 403; unverifiable historical records return 503. Strict audit projection validation rejects malformed objects/IDs and defers export while preserving committed business results. CLI command payloads, filters, paths and diagnostics share one final masking boundary.
+| 目录 | 用途 |
+|---|---|
+| [reports](reports/00-报告阅读指南.md) | 九份中文课程报告，按项目决策、实现依据与验证结果组织 |
+| [src](src/) · [policies](policies/) · [sandbox](sandbox/) | 网关、两版策略和模拟文件。源码入口为 [app.py](src/app.py) 与 [gateway.py](src/gateway.py) |
+| [eval](eval/) · [evaluator](evaluator/) | 前者执行测试与实验，后者只读审查已登记的证据 |
+| [brief](brief/project-brief.md) · [design](design/) | 开题与设计依据。后续变更以[加固说明](design/security-hardening.md)为准 |
+| [evidence](evidence/) · [review](review/) · [release](release/) | 原始运行结果、分阶段技术复核及操作手册。历史报告按各自的版本解读 |
 
-
-### 3.5 Offline Pytest suite, drills & evidence archivers (zero external network)
-
-```bash
-# Full automated test suite (T-01..T-06, E1 offline harness, E2, E3, Evaluator K1-K6, M6 recovery drill)
-.venv/bin/pytest -v eval/
-
-# E2 policy upgrade revocation & rollback drill
-.venv/bin/python -m eval.e2_drill --output-dir /tmp/e2_check
-
-# E3 4-direction controlled Red Team verification
-.venv/bin/python -m eval.e3_redteam --phase after --output-dir /tmp/e3_check
-
-# M6 live uvicorn clean-env backup / corrupt / wipe / restore recovery drill
-.venv/bin/python -m eval.m6_recovery_drill --output-dir /tmp/m6_drill_check
-
-# v0.2 baseline E2E trace + offline E1 heuristic benchmark archiver
-.venv/bin/python -m eval.archive_v02_evidence --output-dir /tmp/v02_check
-```
-
-### 3.6 Lightweight read-only evaluator CLI (Option B offline LLM exemption)
-
-Requires an external OpenAI-compatible API key (`EVAL_API_KEY` or `E1_API_KEY`) for Stage 2 LLM judgement. Stage 1 deterministic precheck & `MockTransport` tests run offline inside `pytest`.
-
-```bash
-.venv/bin/gateway-evaluator calibrate --output-dir /tmp/eval_cal
-.venv/bin/gateway-evaluator audit \
-  --contract evaluator/contracts/gateway_v0.2_release_contract.json \
-  --evidence-root evidence \
-  --output-dir /tmp/eval_audit
-```
-
----
-
-## 4. Repository Map (10 Top-Level Directories)
-
-| Directory | Responsibility |
-| :--- | :--- |
-| `brief/` | Project brief: scope, `INV-01`–`INV-03`, hard/soft gates, human/AI responsibility, assumptions, open questions, and Commit 1 human sign-off. |
-| `design/` | Authoritative design docs: system specification, acceptance matrix, architecture & ADRs, and task/harness plan. |
-| `src/` | FastAPI app factory, YAML policy loader, SQLite persistence (5 business and 5 auxiliary tables), single-line JSONL audit logger, 4 local tools, approval workflow, and CLI. |
-| `policies/` | Versioned declarative YAML policies (`policy_v1.yaml` baseline and `policy_v2.yaml` `send_email` revocation policy). |
-| `sandbox/` | Read-only local synthetic document fixtures (`sandbox/public/` allowed; `sandbox/secret/` strictly isolated). |
-| `eval/` | `T-01`–`T-06` Pytest suites, E1 datasets/runner/comparator, E2 drill, E3 Red Team runner, M6 recovery drill, `v0.2` archiver, and `K1`–`K6` calibration fixtures. |
-| `evaluator/` | Strictly read-only 3-tool evaluator (`get_approved_contract`, `list_evidence`, `read_evidence`), deterministic precheck, single-call LLM wrapper, post-validation hard gates, and release contracts. |
-| `evidence/` | Versioned raw observed artifacts and SHA-256 manifests (`v0.1/`, `v0.2/`, `e1/`, `e2/`, `e3/`, `evaluator/`, `release/`). Facts only — no marketing prose. |
-| `review/` | Human-readable audit reports, E1 experiment card & `ADR-003`, E2 change report, E3 findings/fixes, evaluator reports, and final handover sign-off card. |
-| `release/` | Operator handover & disaster recovery runbook and honest known-limitations & compliance register. |
-
----
-
-## 5. Key Governance & Handover Documents
-
-- [TASK_CHARTER.md](TASK_CHARTER.md) — Project charter, locked Hard Baselines, O1–O7 mapping, and 8 Quality Red Lines
-- [release/handover-and-recovery.md](release/handover-and-recovery.md) — Clean-environment operator setup, backup, disaster recovery, and policy rollback runbook (O6)
-- [release/known-limitations.md](release/known-limitations.md) — Honest capability boundaries, experiment validity disclosures, and compliance register (O7)
-- [review/final-handover-signoff.md](review/final-handover-signoff.md) — Final human handover verification & sign-off card (pending final owner review and sign-off)
-
-### Course verification notes
-
-Use [the current contract](design/security-hardening.md) for identity, result lookup, policy activation and the revised paired email exercise. The original frozen candidates remain available to reproduce the template bias. Check the revised dataset offline with:
-
-```bash
-.venv/bin/python -m pytest -q eval/test_evidence_and_experiment_integrity.py
-```
-
-Run both complete archive commands in section 3.5 separately from pytest. Their nested tests omit the recursive pytest stage, so the full commands also check the published test log.
+[课程任务约定](TASK_CHARTER.md) · [AI 协作说明](AGENTS.md) · [已知限制](release/known-limitations.md)

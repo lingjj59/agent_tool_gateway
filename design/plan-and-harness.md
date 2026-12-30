@@ -1,8 +1,10 @@
 # Plan & Double-Layer Harness: `agent-tool-gateway`
 
+> 本文保留开题与分阶段设计。课程讲解请读[当前报告](../reports/02-系统规格与架构设计.md)，身份、事务与策略的现行约定见[加固说明](../design/security-hardening.md)。
+
 > 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
 
-- **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
+- **项目仓库**　[lingjj59/agent_tool_gateway](https://github.com/lingjj59/agent_tool_gateway)
 - **所属阶段**：持续演进计划基线（源于第 1 步 Commit 3，同步更新至 `v0.2` 加固与 M6 交接演练阶段）
 - **上游依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)、[specification.md](./specification.md)、[acceptance-matrix.md](./acceptance-matrix.md)、[architecture.md](./architecture.md)
 - **已锁定基线**：5 步前置流水线（①查限 `429` → ②扣预算 `budget_used += 1` → ③鉴权/路径 `403` → ④幂等 `200`/`409` → ⑤执行 `200`/挂起 `202`）、SQLite 5 表（`sessions`、`idempotency_records`、`tickets`、`approvals`、`mock_outbox`）+ 单行序列化 JSONL 审计日志。
@@ -18,7 +20,7 @@
 | **M3｜E1 取舍实验（O4）** | `v0.1` 冻结基线上单变量对比“纯规则裁决” vs “规则 + 语义二审”，记录负结果与成本口径 | 输出实验卡、原始数据与 ADR | 已完成（ADR-003 已由 `lingjj59` 授权签署，`2026-12-16`） |
 | **M4｜轻量评价 Agent（O3/O7）** | 3–4 个受限只读工具 + 确定性预检 + 1 次 LLM 判读 + `score_suggestion: null` + 人工签署 | 通过 `K1`—`K6` 校准集与错误分析 | 已完成（`K1`–`K6` 实测 `6/6` 通过，`v0.2` 确定性预检完成，审阅卡已授权签署） |
 | **M5｜E2 策略撤权与 E3 4 方向对抗（O5）** | E2 YAML 升版撤权（`POLICY_REVOKED_BEFORE_EXECUTION`）与 E3 4 方向对抗修复回归 | 产出 Diff、Finding、修复与回归证据 | 已完成（E2 策略撤权与 E3 4 方向对抗修复回归已落地，变更与对抗报告已授权签署） |
-| **M6｜交接与发布（O6/O7）** | 干净环境启动、SQLite/JSONL 重置与恢复演练实证、已知限制与最终人工签署 | `release/` 演练实证通过 + 干净工作树 `v0.2` 证据归档 + 人类签署 | 已完成（干净环境恢复演练、已知限制与最终人工签署卡已归档并获 `lingjj59` 授权签署，`2026-12-16`） |
+| **M6｜交接与发布（O6/O7）** | 干净环境启动、SQLite/JSONL 重置与恢复演练实证、已知限制与最终人工签署 | `release/` 演练实证通过 + 干净工作树 `v0.2` 证据归档 + 人类签署 | 已完成。[12 月 16 日交接卡](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/review/final-handover-signoff.md)对应 111 项回归测试。[12 月 30 日交接卡](../review/final-handover-signoff.md)对应加固后的 234 项回归测试及恢复演练。 |
 
 ---
 

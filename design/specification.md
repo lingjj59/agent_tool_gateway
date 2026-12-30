@@ -1,8 +1,10 @@
 # System Specification: `agent-tool-gateway`
 
+> 本文保留开题与分阶段设计。课程讲解请读[当前报告](../reports/02-系统规格与架构设计.md)，身份、事务与策略的现行约定见[加固说明](../design/security-hardening.md)。
+
 > **`v0.2` 增量同步说明**：`v0.2` 在保留原 5 张业务表（`sessions`、`idempotency_records`、`tickets`、`approvals`、`mock_outbox`）与 5 步流水线不变的前提下，增量扩展了主体 Bearer 鉴权与 5 张辅助表（`principal_budgets`、`session_owners`、`audit_events`、`active_policy`、`result_query_access`）；完整增量契约见 [security-hardening.md](security-hardening.md)。
 
-- **仓库与目录**：`ai-native-p3-security-agent`（GitHub：`lingjj59/ai-native-p3-security-agent`；原开题目录：`agent_tool_gateway`）
+- **项目仓库**　[lingjj59/agent_tool_gateway](https://github.com/lingjj59/agent_tool_gateway)
 - **规格版本**：`v1.1`（沿袭 Commit 2 / `v0.1` 冻结基线，并同步对齐 `v0.2` 安全加固口径）
 - **前置依据**：[TASK_CHARTER.md](../TASK_CHARTER.md)、[project-brief.md](../brief/project-brief.md)
 - **约束基线**：Python 3.11+、FastAPI、SQLite、YAML 策略、Pytest、CLI；纯后端无 GUI、全本地假数据；主网关运行期严格零外网，仅离线 `eval/e1/` 与 `evaluator/` 按选项 B 豁免（严禁传输真实数据或 `X-Host-Token`）。

@@ -2,7 +2,7 @@
 
 > 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
 
-> **状态声明（遵守质量红线 8）**：`T-01`—`T-06` 纵向切片代码、`v0.1` 冻结基线以及 `v0.2` 安全加固与 E1/E2/E3/评价器/M6 回归套件均已落地并完成实跑验证；全量离线验证命令为 `.venv/bin/pytest -v eval/`，本地服务启动命令为 `GATEWAY_HOST_TOKEN="<set-a-local-random-host-token>" .venv/bin/uvicorn src.app:create_app --factory --host 127.0.0.1 --port 8000`。
+> **复现实验**　请按 [README 第 2 节](../README.md) 配置宿主与 Agent 凭据。全量回归运行 `.venv/bin/python -m pytest -q eval/`。下表保留开题切片的跟踪方式，新增测试的归类与适用范围见[测试报告](../reports/04-测试与质量验证.md)。
 
 ---
 

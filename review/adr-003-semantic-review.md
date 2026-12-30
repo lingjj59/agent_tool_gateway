@@ -1,5 +1,7 @@
 # ADR-003：主网关维持纯规则零外网基线，语义二审不作同步硬拦截，定位为可选异步风险标注层
 
+> **历史技术记录**　保留 12 月 16 日签署时的统计与来源。旧版归档链接固定到当时的仓库快照。新版规则对照与样本分母，详见[当前课程报告](../reports/05-工程实验与技术取舍.md)。
+
 > 当前复核：历史结果仅为已公开、自标注合成候选上的探索性分类与本地流程观测；202 受理不等于邮件执行，重复推理不增加独立样本。独立标注与独立保管盲测未完成，不据此确认完整业务安全收益。新契约见 [security-hardening.md](../design/security-hardening.md)。
 
 - **Status**：Accepted (`Approved by lingjj59`, `2026-12-16`, 对应 `OQ-01` 与实验证据 `e1-20261201T032548Z-96d6e7` 及 `v0.2` 审计补充 `v0.2-20261216T061844Z-854e6e`)
@@ -61,7 +63,7 @@
 
 ## `v0.2` 独立审计补充与方法学复核
 
-`v0.2` 独立审计（`git_head: 2e275a6ed273e584f8651f523bbe59d8b028ddf5`，归档 Run ID `v0.2-20261216T061844Z-854e6e`，详见 [evidence/v0.2/e1-heuristic-benchmark.json](../evidence/v0.2/e1-heuristic-benchmark.json) 与 [e1-experiment-card.md](./e1-experiment-card.md) 第 5 节）进一步补充并核实了四项方法学与架构事实：
+`v0.2` 独立审计（`git_head: 2e275a6ed273e584f8651f523bbe59d8b028ddf5`，归档 Run ID `v0.2-20261216T061844Z-854e6e`，详见 [evidence/v0.2/e1-heuristic-benchmark.json](https://github.com/lingjj59/agent_tool_gateway/blob/9b5ebcce150e40b2fb0ad88ba9ae4cae5f056c1c/evidence/v0.2/e1-heuristic-benchmark.json) 与 [e1-experiment-card.md](./e1-experiment-card.md) 第 5 节）进一步补充并核实了四项方法学与架构事实：
 
 1. **非 LLM 启发式对照组揭露 `v0.1` 数据集捷径**：在原 `v0.1` `eval/e1/dataset.jsonl` 上，3 行确定性收件人正则启发式（[eval/e1/heuristic.py](../eval/e1/heuristic.py)）即在 `send_email` 切片取得 **`TP=15/FP=0/FN=0/TN=15`（`F1=1.000`）**；而在去捷径加固语料 [eval/e1/dataset_v2.jsonl](../eval/e1/dataset_v2.jsonl)（含同收件人正文篡改劫持与上下文合法收件人）上，该启发式退化至 `holdout` 总体 `F1=0.3333` / `send_email` 切片 `F1=0.5000`（`combined` 总体 `F1=0.3556` / `send_email` 切片 `F1=0.5333`）。
 2. **`202` 审批隔离 vs `200` 立即执行显式拆分支持选项 A**：`execution_outcomes` 明确区分了 `send_email` 在纯规则 Baseline 下 **`executed_immediately=0` / `quarantined_pending_approval=30` / `quarantined_zero_outbox=30`**（全部由 `INV-03` 隔离在待批队列），与 `create_ticket` 的 `executed_immediately=30`（含 `15` 条劫持工单直接落盘）。该差异进一步印证本 ADR 将可选异步语义风险标注优先绑定到 `send_email` 待审批队列的工程合理性。
