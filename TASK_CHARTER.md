@@ -1,5 +1,7 @@
 # TASK_CHARTER — `agent-tool-gateway` 全项目总宪章
 
+> 当前课程版请看[v0.3 课程增量与兼容范围](design/v0.3.md)。以下保留原阶段基线及历史记录。
+
 > **用途说明**：本文档是 `agent-tool-gateway` 课题（[agent_tool_gateway](https://github.com/lingjj59/agent_tool_gateway)）的唯一全局上下文入口。任何新会话或新协作者接手本项目时，必须先通读本文档与 `brief/project-brief.md`，严格遵守以下不可变更基线、课程考核红线与分阶段增量路线。
 
 ---

@@ -1,5 +1,7 @@
 # System Architecture & ADRs: `agent-tool-gateway`
 
+> 当前课程版请看[v0.3 上下文与 MCP 流程](v0.3.md)。以下保留原阶段基线及历史记录。
+
 > 本文保留开题与分阶段设计。课程讲解请读[当前报告](../reports/02-系统规格与架构设计.md)，身份、事务与策略的现行约定见[加固说明](../design/security-hardening.md)。
 
 > **`v0.2` 增量同步说明**：`v0.2` 在保留原 5 张业务表与 5 步流水线不变的前提下，增量扩展了主体 Bearer 鉴权、数据库权威激活策略（`active_policy`）、事务事件账本（`audit_events`）与结果查询限流（`result_query_access`），共 5 张业务表 + 5 张辅助表（另含 `principal_budgets`、`session_owners`）；完整增量契约见 [security-hardening.md](security-hardening.md)。

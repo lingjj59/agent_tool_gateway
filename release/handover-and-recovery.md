@@ -1,5 +1,7 @@
 # Handover, Clean-Environment Setup & Recovery Runbook (O6)
 
+> 当前课程版请看[v0.3 启动与交付](v0.3.md)。以下保留原阶段基线及历史记录。
+
 > 安全加固增量、五张辅助表与迁移边界见 [security-hardening.md](../design/security-hardening.md)。
 
 This runbook enables an independent operator or reviewer to check out `agent-tool-gateway` (`v0.2.0`) in a clean local environment, start the gateway, verify all security boundaries, back up state atomically, recover from a corrupted SQLite database or wiped `runtime/` directory, roll back YAML policies, and execute the automated recovery drill.

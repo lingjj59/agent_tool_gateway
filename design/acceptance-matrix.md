@@ -1,5 +1,7 @@
 # Acceptance Matrix: `agent-tool-gateway`
 
+> 当前课程版请看[v0.3 七项验收与补充回归](v0.3.md)。以下保留原阶段基线及历史记录。
+
 > 本轮用户授权的身份、事务审计、策略激活与实验口径增量，以 [security-hardening.md](security-hardening.md) 为准；下文保留历史设计背景。
 
 > **复现实验**　请按 [README 第 2 节](../README.md) 配置宿主与 Agent 凭据。全量回归运行 `.venv/bin/python -m pytest -q eval/`。下表保留开题切片的跟踪方式，新增测试的归类与适用范围见[测试报告](../reports/04-测试与质量验证.md)。
