@@ -7,6 +7,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -561,7 +562,7 @@ def test_audit_logger_multiprocess_flock_stress_aud09(tmp_path: Path) -> None:
     assert all(len(ev["details"]["blob"]) >= 12000 for ev in parsed)
 
 
-def test_app_version_v0_2_0_aud14(tmp_path: Path) -> None:
+def test_app_version_matches_package_and_openapi_aud14(tmp_path: Path) -> None:
     cfg = GatewayConfig(
         project_root=REPO_ROOT,
         runtime_dir=tmp_path / "runtime",
@@ -569,7 +570,9 @@ def test_app_version_v0_2_0_aud14(tmp_path: Path) -> None:
         host_token="ver-test-token",
     )
     app = create_app(config=cfg)
-    assert app.version == "0.2.0"
+    with (REPO_ROOT / "pyproject.toml").open("rb") as project:
+        version = tomllib.load(project)["project"]["version"]
+    assert app.version == app.openapi()["info"]["version"] == version == "0.3.0"
 
 
 def test_short_secret_never_corrupts_protocol_keys_or_text_arch05(tmp_path: Path) -> None:

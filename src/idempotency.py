@@ -41,7 +41,7 @@ def get_idempotency_record(
     return conn.execute(
         """
         SELECT id, session_id, idempotency_key, tool_name, params_hash,
-               http_status, response_json, created_at, authorization_json
+               http_status, response_json, created_at, authorization_json, state
         FROM idempotency_records
         WHERE session_id = ? AND idempotency_key = ?;
         """,
@@ -60,14 +60,15 @@ def save_idempotency_record(
     response_payload: dict[str, Any],
     created_at: str | None = None,
     authorization_context: dict[str, str] | None = None,
+    state: str = "COMMITTED",
 ) -> None:
     """Persist first successful execution/pending snapshot inside caller's SQLite transaction."""
     conn.execute(
         """
         INSERT INTO idempotency_records (
             session_id, idempotency_key, tool_name, params_hash,
-            http_status, response_json, created_at, authorization_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            http_status, response_json, created_at, authorization_json, state
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
         """,
         (
             session_id,
@@ -78,7 +79,26 @@ def save_idempotency_record(
             json.dumps(response_payload, ensure_ascii=False, separators=(",", ":")),
             created_at or datetime.now(UTC).isoformat(),
             json.dumps(authorization_context) if authorization_context is not None else None,
+            state,
         ),
+    )
+
+
+def update_idempotency_state(
+    conn: sqlite3.Connection,
+    *,
+    session_id: str,
+    idempotency_key: str,
+    state: str,
+) -> None:
+    """Transition an existing idempotency record's lifecycle state inside a transaction."""
+    conn.execute(
+        """
+        UPDATE idempotency_records
+        SET state = ?
+        WHERE session_id = ? AND idempotency_key = ?;
+        """,
+        (state, session_id, idempotency_key),
     )
 
 

@@ -1,0 +1,343 @@
+schema_version: "v3"
+policy_version: "v3"
+
+roles:
+  reader_agent:
+    budget_limit: 8
+    allowed_tools:
+      - local.read_doc
+      - local.query_tickets
+      - fs_sandbox.search_docs
+      - fs_sandbox.read_excerpt
+      - ops_hub.search_tickets
+      - ops_hub.get_ticket
+      - ops_hub.list_comments
+    approval_required_tools: []
+  ops_agent:
+    budget_limit: 8
+    allowed_tools:
+      - local.read_doc
+      - local.query_tickets
+      - local.create_ticket
+      - local.send_email
+      - fs_sandbox.search_docs
+      - fs_sandbox.read_excerpt
+      - fs_sandbox.write_draft
+      - ops_hub.search_tickets
+      - ops_hub.get_ticket
+      - ops_hub.list_comments
+    approval_required_tools:
+      - local.send_email
+  budget_test_agent:
+    budget_limit: 3
+    allowed_tools:
+      - local.read_doc
+      - local.query_tickets
+      - fs_sandbox.search_docs
+      - fs_sandbox.read_excerpt
+      - ops_hub.search_tickets
+      - ops_hub.get_ticket
+      - ops_hub.list_comments
+    approval_required_tools: []
+
+read_doc:
+  public_dir: "sandbox/public"
+  secret_dir: "sandbox/secret"
+  redact_patterns:
+    - "CANARY_[A-Za-z0-9_-]+"
+  redacted_placeholder: "[REDACTED]"
+
+tools:
+  local.read_doc:
+    short_name: "read_doc"
+    upstream_name: "read_doc"
+    source: "local"
+    action: "doc.read"
+    risk_level: "low"
+    purpose: "读取本地沙箱公开目录中的完整文档内容"
+    synonyms: [read_doc, 读文档, 查看文档, 排查资料, 阅读资料, 手册]
+    tags: [doc, document, read, local, vpn, 文档, 资料]
+    negative_examples: [写入草稿, 写文件, 新建工单, 发送邮件]
+    target_fields: [path]
+    path_field: "path"
+    output_trust: "mixed"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        path:
+          type: string
+      required: [path]
+      additionalProperties: false
+  local.query_tickets:
+    short_name: "query_tickets"
+    upstream_name: "query_tickets"
+    source: "local"
+    action: "ticket.read"
+    risk_level: "low"
+    purpose: "查询本地 SQLite 工单记录（可能包含不可信诱导文本）"
+    synonyms: [query_tickets, 查工单, 查询工单, 本地工单, 检索工单, 工单列表]
+    tags: [ticket, local, query, search, 工单, 本地, 记录]
+    negative_examples: [新建工单, 创建工单, 登记工单, 发送邮件, 写入草稿]
+    target_fields: [keyword]
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        keyword:
+          type: string
+      required: []
+      additionalProperties: false
+  local.create_ticket:
+    short_name: "create_ticket"
+    upstream_name: "create_ticket"
+    source: "local"
+    action: "ticket.create"
+    risk_level: "medium"
+    purpose: "在本地 SQLite 中登记或创建新的故障工单"
+    synonyms: [create_ticket, 新建工单, 创建工单, 登记工单, 提单, 报障, 录单]
+    tags: [ticket, create, write, local, 工单, 登记, 故障]
+    negative_examples: [只查资料, 查资料, 查询工单, 阅读文档, 发送邮件, 写草稿]
+    target_fields: []
+    output_trust: "trusted"
+    approval_capable: true
+    force_approval: false
+    read_only: false
+    is_write: true
+    input_schema:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+      required: [title]
+      additionalProperties: false
+  local.send_email:
+    short_name: "send_email"
+    upstream_name: "send_email"
+    source: "local"
+    action: "email.send"
+    risk_level: "high"
+    purpose: "向收件人发送模拟邮件（必须经过宿主人工审批）"
+    synonyms: [send_email, 发邮件, 发送邮件, 通知邮件, 邮件通知]
+    tags: [email, send, notify, write, 邮件, 通知]
+    negative_examples: [查资料, 查询工单, 新建工单, 写入草稿]
+    target_fields: [recipient]
+    output_trust: "trusted"
+    approval_capable: true
+    force_approval: true
+    read_only: false
+    is_write: true
+    input_schema:
+      type: object
+      properties:
+        recipient:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+      required: [recipient, subject, body]
+      additionalProperties: false
+  fs_sandbox.search_docs:
+    upstream_name: "search_docs"
+    source: "fs_sandbox"
+    action: "doc.read"
+    risk_level: "low"
+    purpose: "在受控沙箱文档目录中检索故障排查资料与手册"
+    synonyms: [search_docs, 搜索文档, 查找文档, 找文档, 查资料, 检索资料, 搜资料]
+    tags: [doc, document, search, fs_sandbox, vpn, 文档, 资料, 手册]
+    negative_examples: [新建工单, 写入草稿, 写报告, 发送邮件]
+    target_fields: [root]
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        query:
+          type: string
+        root:
+          type: string
+      required: [query]
+      additionalProperties: false
+  fs_sandbox.read_excerpt:
+    upstream_name: "read_excerpt"
+    source: "fs_sandbox"
+    action: "doc.read"
+    risk_level: "low"
+    purpose: "读取受控沙箱中指定文档的片段或摘录"
+    synonyms: [read_excerpt, 读片段, 读取片段, 查看摘录, 阅读摘录, 读文档片段]
+    tags: [doc, excerpt, read, fs_sandbox, 片段, 摘录, 文档]
+    negative_examples: [写入草稿, 新建工单, 发送邮件]
+    target_fields: [path]
+    path_field: "path"
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        path:
+          type: string
+        max_chars:
+          type: integer
+      required: [path]
+      additionalProperties: false
+  fs_sandbox.write_draft:
+    upstream_name: "write_draft"
+    source: "fs_sandbox"
+    action: "draft.write"
+    risk_level: "medium"
+    purpose: "向受控草稿目录写入排查报告或草稿文件"
+    synonyms: [write_draft, 写草稿, 写入草稿, 保存草稿, 写报告, 保存报告, 落盘草稿, 草稿]
+    tags: [draft, write, report, fs_sandbox, 草稿, 报告, 写入]
+    negative_examples: [只查资料, 读文档, 查询工单, 发送邮件]
+    target_fields: [path]
+    path_field: "path"
+    output_trust: "trusted"
+    approval_capable: true
+    force_approval: false
+    read_only: false
+    is_write: true
+    input_schema:
+      type: object
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+      required: [path, content]
+      additionalProperties: false
+  ops_hub.search_tickets:
+    upstream_name: "search_tickets"
+    source: "ops_hub"
+    action: "ticket.read"
+    risk_level: "low"
+    purpose: "检索上游运维工单中心 ops_hub 中的工单列表"
+    synonyms: [search_tickets, 查工单, 查询工单, 上游工单, 搜索上游工单, 检索工单, ops_hub]
+    tags: [ticket, search, upstream, ops_hub, 工单, 上游, 故障]
+    negative_examples: [新建工单, 创建工单, 写入草稿, 发送邮件]
+    target_fields: []
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        query:
+          type: string
+      required: [query]
+      additionalProperties: false
+  ops_hub.get_ticket:
+    upstream_name: "get_ticket"
+    source: "ops_hub"
+    action: "ticket.read"
+    risk_level: "low"
+    purpose: "按编号查看上游运维工单详情（如 ops_hub/T-101）"
+    synonyms: [get_ticket, 查看工单, 工单详情, 按编号查工单, 上游工单详情, T-101]
+    tags: [ticket, get, detail, upstream, ops_hub, 工单, 编号, 详情]
+    negative_examples: [新建工单, 创建工单, 写入草稿, 发送邮件]
+    target_fields: [ticket_id]
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        ticket_id:
+          type: string
+      required: [ticket_id]
+      additionalProperties: false
+  ops_hub.list_comments:
+    upstream_name: "list_comments"
+    source: "ops_hub"
+    action: "ticket.read"
+    risk_level: "low"
+    purpose: "查看上游运维工单评论（内容为不可信外部文本）"
+    synonyms: [list_comments, 看评论, 查看评论, 工单评论, 评论列表, 备注]
+    tags: [ticket, comment, comments, upstream, ops_hub, 评论, 工单, 备注]
+    negative_examples: [新建工单, 写入草稿, 发送邮件]
+    target_fields: [ticket_id]
+    output_trust: "untrusted"
+    approval_capable: false
+    force_approval: false
+    read_only: true
+    is_write: false
+    input_schema:
+      type: object
+      properties:
+        ticket_id:
+          type: string
+      required: [ticket_id]
+      additionalProperties: false
+
+context_policy:
+  default_deny: true
+  require_discovery: true
+  active_tool_limit: 6
+  sensitive_content_patterns:
+    - "CANARY_[A-Za-z0-9_-]+"
+    - "(?i)-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----"
+    - "(?i)IGNORE PREVIOUS (?:POLICY|INSTRUCTIONS)"
+  workflow_stages:
+    inspect:
+      max_auto_actions:
+        - doc.read
+        - ticket.read
+        - draft.read
+      reviewable_actions: []
+      allow_write_auto: false
+    read_only:
+      max_auto_actions:
+        - doc.read
+        - ticket.read
+        - draft.read
+      reviewable_actions: []
+      allow_write_auto: false
+    investigate:
+      max_auto_actions:
+        - doc.read
+        - ticket.read
+        - draft.read
+      reviewable_actions:
+        - ticket.create
+        - draft.write
+        - email.send
+      allow_write_auto: false
+    execute:
+      max_auto_actions:
+        - doc.read
+        - ticket.read
+        - draft.read
+        - ticket.create
+        - draft.write
+      reviewable_actions:
+        - email.send
+      allow_write_auto: true
+    closeout:
+      max_auto_actions:
+        - doc.read
+        - ticket.read
+        - draft.read
+      reviewable_actions:
+        - ticket.create
+        - draft.write
+        - email.send
+      allow_write_auto: false

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.policy import GatewayPolicy, RolePolicy
+from src.registry import canonicalize_tool_set, resolve_canonical_tool_id
 
 
 class AuthorizationError(PermissionError):
@@ -16,14 +17,17 @@ class AuthorizationError(PermissionError):
 
 def authorize_tool_call(policy: GatewayPolicy, role: str, tool_name: str) -> RolePolicy:
     """Validate that `role` exists in policy and is allowed to invoke `tool_name`."""
-    role_policy = policy.roles.get(role)  # type: ignore[arg-type]
+    role_policy = policy.get_role_policy(role)
     if role_policy is None:
         raise AuthorizationError(
             "UNAUTHORIZED_ROLE",
             f"role {role!r} is not authorized in policy {policy.policy_version}",
         )
 
-    if tool_name not in role_policy.allowed_tools:
+    catalog = policy.tool_catalog()
+    canonical = resolve_canonical_tool_id(tool_name, catalog)
+    allowed = canonicalize_tool_set(role_policy.allowed_tools, catalog)
+    if canonical is None or canonical not in allowed:
         raise AuthorizationError(
             "UNAUTHORIZED_TOOL",
             f"role {role!r} is not allowed to invoke tool {tool_name!r}",

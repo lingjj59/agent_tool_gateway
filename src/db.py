@@ -18,7 +18,14 @@ SCHEMA_TABLES: tuple[str, ...] = (
     "mock_outbox",
 )
 AUXILIARY_TABLES = (
-    "principal_budgets", "session_owners", "audit_events", "active_policy", "result_query_access",
+    "principal_budgets",
+    "session_owners",
+    "audit_events",
+    "active_policy",
+    "result_query_access",
+    "session_contexts",
+    "active_tool_sets",
+    "context_taint_records",
 )
 
 SCHEMA_SQL = """
@@ -53,6 +60,44 @@ CREATE TABLE IF NOT EXISTS sessions (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS session_contexts (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(session_id) ON DELETE CASCADE,
+    principal_id TEXT NOT NULL,
+    task_intent TEXT NOT NULL,
+    workflow_stage TEXT NOT NULL,
+    allowed_actions_json TEXT NOT NULL,
+    reviewable_actions_json TEXT NOT NULL,
+    forbidden_actions_json TEXT NOT NULL DEFAULT '[]',
+    trusted_entities_json TEXT NOT NULL,
+    reviewable_entities_json TEXT NOT NULL,
+    forbidden_entities_json TEXT NOT NULL DEFAULT '{}',
+    context_version INTEGER NOT NULL DEFAULT 1 CHECK (context_version >= 1),
+    policy_version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS active_tool_sets (
+    session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    tool_id TEXT NOT NULL,
+    context_version INTEGER NOT NULL,
+    policy_version TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'discovery',
+    last_used_at TEXT NOT NULL,
+    activated_at TEXT NOT NULL,
+    PRIMARY KEY (session_id, tool_id)
+);
+CREATE TABLE IF NOT EXISTS context_taint_records (
+    taint_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    context_version INTEGER NOT NULL,
+    source_tool_id TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_value TEXT NOT NULL,
+    trust_level TEXT NOT NULL,
+    evidence_summary TEXT,
+    source_event_id TEXT,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS idempotency_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
@@ -62,6 +107,7 @@ CREATE TABLE IF NOT EXISTS idempotency_records (
     http_status INTEGER NOT NULL,
     response_json TEXT NOT NULL,
     authorization_json TEXT,
+    state TEXT NOT NULL DEFAULT 'COMMITTED',
     created_at TEXT NOT NULL,
     UNIQUE (session_id, idempotency_key)
 );
@@ -84,6 +130,13 @@ CREATE TABLE IF NOT EXISTS approvals (
     policy_version TEXT NOT NULL,
     reason TEXT,
     email_payload_json TEXT NOT NULL,
+    tool_id TEXT,
+    arguments_json TEXT,
+    context_version INTEGER,
+    fallback_reason TEXT,
+    taint_evidence_json TEXT,
+    execution_result_json TEXT,
+    execution_state TEXT,
     decision_comment TEXT,
     created_at TEXT NOT NULL,
     decided_at TEXT,
@@ -234,15 +287,40 @@ def init_db(db_path: Path) -> None:
     try:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(SCHEMA_SQL)
-        # Serialize additive migration across concurrent process startups.
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(idempotency_records)")}
-        if "authorization_json" not in columns:
+        # Serialize additive migrations across concurrent process startups.
+        additive_columns: tuple[tuple[str, str, str], ...] = (
+            ("idempotency_records", "authorization_json", "TEXT"),
+            ("idempotency_records", "state", "TEXT NOT NULL DEFAULT 'COMMITTED'"),
+            ("approvals", "tool_id", "TEXT"),
+            ("approvals", "arguments_json", "TEXT"),
+            ("approvals", "context_version", "INTEGER"),
+            ("approvals", "fallback_reason", "TEXT"),
+            ("approvals", "taint_evidence_json", "TEXT"),
+            ("approvals", "execution_result_json", "TEXT"),
+            ("approvals", "execution_state", "TEXT"),
+            ("context_taint_records", "source_event_id", "TEXT"),
+        )
+        missing_any = False
+        table_cols: dict[str, set[str]] = {}
+        for table, col_name, _col_def in additive_columns:
+            if table not in table_cols:
+                table_cols[table] = {
+                    row["name"] for row in conn.execute(f"PRAGMA table_info({table})")
+                }
+            if col_name not in table_cols[table]:
+                missing_any = True
+        if missing_any:
             conn.execute("BEGIN IMMEDIATE;")
             try:
-                # A different startup may have migrated while this one waited.
-                columns = {row["name"] for row in conn.execute("PRAGMA table_info(idempotency_records)")}
-                if "authorization_json" not in columns:
-                    conn.execute("ALTER TABLE idempotency_records ADD COLUMN authorization_json TEXT")
+                # Re-check under the writer lock in case another startup migrated first.
+                refreshed: dict[str, set[str]] = {}
+                for table, col_name, col_def in additive_columns:
+                    if table not in refreshed:
+                        refreshed[table] = {
+                            row["name"] for row in conn.execute(f"PRAGMA table_info({table})")
+                        }
+                    if col_name not in refreshed[table]:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}")
                 conn.execute("COMMIT;")
             except BaseException:
                 if conn.in_transaction:

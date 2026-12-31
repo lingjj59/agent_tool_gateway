@@ -8,17 +8,22 @@ import sqlite3
 from uuid import uuid4
 
 import anyio
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from src.approvals import ApprovalDecisionRequest
 from src.config import GatewayConfig
+from src.context import SessionContextUpsertRequest
+from src.discovery import ToolDiscoverRequest
 from src.gateway import GatewayService, SemanticReviewHook, ToolInvokeRequest
 from src.db import get_connection
 from src.auth import AuthorizationError, authorize_tool_call
+from src.mcp_server import PROTOCOL_VERSION as MCP_PROTOCOL_VERSION
+from src.mcp_server import handle_mcp_request_bytes, validate_origin_header
 from src.policy import PolicyValidationError, load_current_policy
+from src.registry import resolve_canonical_tool_id
 
 
 def _sanitize_validation_errors(errors: Any) -> list[dict[str, Any]]:
@@ -54,7 +59,7 @@ def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
 
     The supported uvicorn factory is create_app, which always authenticates principals.
     """
-    app = FastAPI(title="agent-tool-gateway", version="0.2.0")
+    app = FastAPI(title="agent-tool-gateway", version="0.3.0")
     gateway = GatewayService(
         config=config,
         seed_default_tickets=seed_default_tickets,
@@ -65,7 +70,15 @@ def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
     @app.middleware("http")
     async def authenticate_agent(request: Request, call_next):
         path = request.url.path
-        if principal_required and path.startswith("/v1/") and not (path.startswith("/v1/approvals/") and path.endswith("/decision")):
+        is_host_endpoint = (
+            (path.startswith("/v1/approvals/") and path.endswith("/decision"))
+            or (
+                request.method.lower() == "put"
+                and path.startswith("/v1/sessions/")
+                and path.endswith("/context")
+            )
+        )
+        if principal_required and (path.startswith("/v1/") or path == "/mcp") and not is_host_endpoint:
             credential = request.headers.get("Authorization", "")
             principal = next((p for token, p in config.agent_credentials.items()
                               if credential.isascii() and hmac.compare_digest(credential, "Bearer " + token)), None)
@@ -114,8 +127,16 @@ def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
         request_id = f"req-{uuid4().hex[:12]}"
         cleaned_errors = audit.sanitize(_sanitize_validation_errors(exc.errors()))
         path = request.url.path
-        tool_name = "send_email" if "/approvals/" in path else "unknown"
-        role = "host" if "/approvals/" in path else "unknown"
+        tool_name = (
+            "send_email"
+            if "/approvals/" in path
+            else ("context" if path.startswith("/v1/sessions/") and path.endswith("/context") else "unknown")
+        )
+        role = (
+            "host"
+            if ("/approvals/" in path or (request.method.lower() == "put" and path.startswith("/v1/sessions/") and path.endswith("/context")))
+            else "unknown"
+        )
 
         audit.log_event(
             request_id=request_id,
@@ -140,12 +161,163 @@ def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
         )
         return JSONResponse(status_code=422, content=body)
 
-    @app.post("/v1/tools/invoke")
-    def invoke_tool_endpoint(payload: ToolInvokeRequest, request: Request) -> JSONResponse:
+    @app.get("/mcp")
+    def mcp_get_not_allowed() -> JSONResponse:
+        return JSONResponse(
+            status_code=405,
+            headers={"Allow": "post".upper()},
+            content={"error_code": "METHOD_NOT_ALLOWED", "detail": "use POST /mcp"},
+        )
+
+    @app.post("/mcp")
+    async def mcp_post_endpoint(
+        request: Request,
+        origin: str | None = Header(default=None, alias="Origin"),
+        mcp_protocol_version: str | None = Header(default=None, alias="MCP-Protocol-Version"),
+    ) -> Response:
+        if not validate_origin_header(origin):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error_code": "INVALID_ORIGIN",
+                    "detail": "only loopback Origin headers are permitted",
+                },
+            )
+        if mcp_protocol_version is not None and mcp_protocol_version.strip() != MCP_PROTOCOL_VERSION:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error_code": "UNSUPPORTED_PROTOCOL_VERSION",
+                    "detail": f"MCP-Protocol-Version must be {MCP_PROTOCOL_VERSION}",
+                },
+            )
+        raw_bytes = await request.body()
         service: GatewayService = request.app.state.gateway
+        principal = getattr(request.state, "principal", None)
+        status_code, payload = await anyio.to_thread.run_sync(
+            lambda: handle_mcp_request_bytes(
+                service,
+                raw_bytes=raw_bytes,
+                principal=principal,
+            )
+        )
+        if payload is None:
+            return Response(status_code=status_code)
+        return JSONResponse(status_code=status_code, content=payload)
+
+    @app.post("/v1/tools/discover")
+    def discover_tools_endpoint(
+        payload: ToolDiscoverRequest,
+        request: Request,
+        x_context_version: str | None = Header(default=None, alias="X-Context-Version"),
+    ) -> JSONResponse:
+        service: GatewayService = request.app.state.gateway
+        if x_context_version is not None:
+            raw_ver = x_context_version.strip()
+            if not raw_ver.isdigit() or int(raw_ver) < 1:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error_code": "INVALID_ARGUMENTS",
+                        "reason": "INVALID_ARGUMENTS",
+                        "detail": "X-Context-Version header must be a positive integer",
+                    },
+                )
+            header_version = int(raw_ver)
+            if payload.context_version is not None and payload.context_version != header_version:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error_code": "INVALID_ARGUMENTS",
+                        "reason": "INVALID_ARGUMENTS",
+                        "detail": "X-Context-Version header conflicts with body context_version",
+                    },
+                )
+            payload = payload.model_copy(update={"context_version": header_version})
+        status_code, body = service.discovery.discover(
+            payload,
+            principal=getattr(request.state, "principal", None),
+        )
+        return JSONResponse(status_code=status_code, content=body)
+
+    @app.post("/v1/tools/invoke")
+    def invoke_tool_endpoint(
+        payload: ToolInvokeRequest,
+        request: Request,
+        x_context_version: str | None = Header(default=None, alias="X-Context-Version"),
+    ) -> JSONResponse:
+        service: GatewayService = request.app.state.gateway
+        if x_context_version is not None:
+            raw_ver = x_context_version.strip()
+            if not raw_ver.isdigit() or int(raw_ver) < 1:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error_code": "INVALID_ARGUMENTS",
+                        "reason": "INVALID_ARGUMENTS",
+                        "detail": "X-Context-Version header must be a positive integer",
+                    },
+                )
+            header_version = int(raw_ver)
+            if payload.context_version is not None and payload.context_version != header_version:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error_code": "INVALID_ARGUMENTS",
+                        "reason": "INVALID_ARGUMENTS",
+                        "detail": "X-Context-Version header conflicts with body context_version",
+                    },
+                )
+            payload = payload.model_copy(update={"context_version": header_version})
         status_code, body = service.invoke_tool(payload, principal=getattr(request.state, "principal", None))
         # The execution transaction already authorized and sanitized this result.
         # A second DB read here could turn a committed success into a false failure.
+        return JSONResponse(status_code=status_code, content=body)
+
+    @app.put("/v1/sessions/{session_id}/context")
+    async def put_session_context_endpoint(
+        session_id: str,
+        request: Request,
+        x_host_token: str | None = Header(default=None, alias="X-Host-Token"),
+    ) -> JSONResponse:
+        service: GatewayService = request.app.state.gateway
+        # Authenticate X-Host-Token strictly BEFORE parsing/validating JSON body.
+        auth_failure = await anyio.to_thread.run_sync(
+            lambda: service.context.authenticate_host_token(
+                session_id=session_id,
+                host_token=x_host_token,
+            )
+        )
+        if auth_failure is not None:
+            status_code, body = auth_failure
+            return JSONResponse(status_code=status_code, content=body)
+
+        try:
+            raw_body = await request.json()
+        except Exception as exc:
+            raise RequestValidationError(
+                [{"loc": ("body",), "msg": "Invalid JSON body", "type": "json_invalid"}]
+            ) from exc
+
+        try:
+            payload = SessionContextUpsertRequest.model_validate(raw_body)
+        except ValidationError as exc:
+            raise RequestValidationError(exc.errors()) from exc
+
+        status_code, body = await anyio.to_thread.run_sync(
+            lambda: service.context.upsert_context(
+                session_id,
+                payload,
+                host_token=x_host_token,
+            )
+        )
+        return JSONResponse(status_code=status_code, content=body)
+
+    @app.get("/v1/sessions/{session_id}/context")
+    def get_session_context_endpoint(session_id: str, request: Request) -> JSONResponse:
+        service: GatewayService = request.app.state.gateway
+        principal = getattr(request.state, "principal", None) if principal_required else None
+        status_code, body = service.context.get_context_summary(session_id, principal=principal)
         return JSONResponse(status_code=status_code, content=body)
 
     @app.get("/v1/sessions/{session_id}")
@@ -213,14 +385,20 @@ def _build_app(config, *, seed_default_tickets=True, semantic_review_hook=None,
         service: GatewayService = request.app.state.gateway
         conn = get_connection(config.db_path, read_only=True)
         try:
-            row = conn.execute("SELECT session_id FROM approvals WHERE approval_id = ?", (approval_id,)).fetchone()
+            row = conn.execute(
+                "SELECT session_id, tool_id FROM approvals WHERE approval_id = ?",
+                (approval_id,),
+            ).fetchone()
         finally:
             conn.close()
         if principal_required and (row is None or not owned(row[0], request.state.principal)):
             return JSONResponse(status_code=403, content={"error_code": "OBJECT_ACCESS_DENIED"})
         if principal_required:
+            approval_tool = (row["tool_id"] if row is not None and row["tool_id"] else "send_email")
             try:
-                authorize_tool_call(load_current_policy(config), request.state.principal["role"], "send_email")
+                policy = load_current_policy(config)
+                canonical = resolve_canonical_tool_id(approval_tool, policy.tool_catalog()) or approval_tool
+                authorize_tool_call(policy, request.state.principal["role"], canonical)
             except PolicyValidationError:
                 return JSONResponse(status_code=503, content={"error_code": "INVALID_POLICY"})
             except AuthorizationError:

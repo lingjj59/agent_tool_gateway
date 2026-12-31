@@ -13,6 +13,14 @@ DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # scanners/denylists can continue blocking it. NEVER used as a fallback default for
 # `GatewayConfig.host_token` (which fails closed as "" when GATEWAY_HOST_TOKEN is unset).
 LEGACY_WEAK_HOST_TOKEN = "local-dev-host-token"
+CONTEXT_MODES: frozenset[str] = frozenset({"required", "legacy"})
+
+
+def parse_context_mode_env(raw: str | None = None) -> str:
+    """Parse GATEWAY_CONTEXT_MODE, defaulting unset/blank values to 'legacy'."""
+    text = os.environ.get("GATEWAY_CONTEXT_MODE", "") if raw is None else raw
+    stripped = text.strip()
+    return stripped if stripped else "legacy"
 
 
 def parse_agent_credentials_env(raw: str | None = None) -> dict[str, dict]:
@@ -54,6 +62,12 @@ class GatewayConfig:
     result_query_window_seconds: float = field(
         default_factory=lambda: float(os.environ.get("GATEWAY_RESULT_QUERY_WINDOW_SECONDS", "60"))
     )
+    context_mode: str = field(default_factory=parse_context_mode_env)
+    drafts_dir: Path | None = None
+    mcp_timeout_seconds: float = field(
+        default_factory=lambda: float(os.environ.get("GATEWAY_MCP_TIMEOUT_SECONDS", "2.0"))
+    )
+    mcp_server_env_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def validate_server_credentials(self) -> None:
         from src.audit import is_valid_host_token
@@ -84,6 +98,12 @@ class GatewayConfig:
         window = self.result_query_window_seconds
         if type(window) not in (int, float) or not math.isfinite(window) or window <= 0:
             raise ValueError("result query window must be finite and positive")
+        if not isinstance(self.context_mode, str) or self.context_mode.strip() not in CONTEXT_MODES:
+            raise ValueError("GATEWAY_CONTEXT_MODE must be 'required' or 'legacy'")
+        mcp_timeout = self.mcp_timeout_seconds
+        if type(mcp_timeout) not in (int, float) or not math.isfinite(mcp_timeout) or mcp_timeout <= 0:
+            raise ValueError("mcp timeout must be finite and positive")
+        object.__setattr__(self, "context_mode", self.context_mode.strip())
         object.__setattr__(self, "host_token", self.host_token.strip())
         root = Path(self.project_root)
         runtime = (
@@ -110,6 +130,11 @@ class GatewayConfig:
             if self.sandbox_dir is not None
             else (_resolve_env_path("GATEWAY_SANDBOX_DIR", root) or root / "sandbox")
         )
+        drafts = (
+            Path(self.drafts_dir)
+            if self.drafts_dir is not None
+            else (_resolve_env_path("GATEWAY_DRAFTS_DIR", root) or runtime / "drafts")
+        )
 
         object.__setattr__(self, "project_root", root)
         object.__setattr__(self, "runtime_dir", runtime)
@@ -117,3 +142,4 @@ class GatewayConfig:
         object.__setattr__(self, "db_path", db)
         object.__setattr__(self, "audit_log_path", audit)
         object.__setattr__(self, "sandbox_dir", sandbox)
+        object.__setattr__(self, "drafts_dir", drafts)

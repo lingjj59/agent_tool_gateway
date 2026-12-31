@@ -54,32 +54,52 @@ def create_pending_email_approval(
     policy_version: str,
     email_payload: dict[str, str],
     created_at: str | None = None,
+    context_version: int | None = None,
+    fallback_reason: str | None = None,
+    taint_evidence: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Insert a `PENDING_APPROVAL` record into `approvals` without writing `mock_outbox`."""
     approval_id = f"apr-{uuid4().hex[:12]}"
     ts = created_at or datetime.now(UTC).isoformat()
+    payload_json = json.dumps(email_payload, ensure_ascii=False, separators=(",", ":"))
+    taint_json = (
+        json.dumps(taint_evidence, ensure_ascii=False, separators=(",", ":"))
+        if taint_evidence is not None
+        else None
+    )
     conn.execute(
         """
         INSERT INTO approvals (
             approval_id, session_id, idempotency_key, status,
-            policy_version, reason, email_payload_json, created_at
-        ) VALUES (?, ?, ?, 'PENDING_APPROVAL', ?, 'PENDING_APPROVAL', ?, ?);
+            policy_version, reason, email_payload_json,
+            tool_id, arguments_json, context_version, fallback_reason, taint_evidence_json,
+            created_at
+        ) VALUES (?, ?, ?, 'PENDING_APPROVAL', ?, 'PENDING_APPROVAL', ?, 'local.send_email', ?, ?, ?, ?, ?);
         """,
         (
             approval_id,
             session_id,
             idempotency_key,
             policy_version,
-            json.dumps(email_payload, ensure_ascii=False, separators=(",", ":")),
+            payload_json,
+            payload_json,
+            context_version,
+            fallback_reason,
+            taint_json,
             ts,
         ),
     )
-    return {
+    receipt: dict[str, Any] = {
         "approval_id": approval_id,
         "status": "PENDING_APPROVAL",
         "recipient": email_payload["recipient"],
         "subject": email_payload["subject"],
     }
+    if context_version is not None:
+        receipt["context_version"] = context_version
+    if fallback_reason is not None:
+        receipt["fallback_reason"] = fallback_reason
+    return receipt
 
 
 def insert_mock_outbox(

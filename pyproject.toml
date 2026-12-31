@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-tool-gateway"
-version = "0.2.0"
+version = "0.3.0"
 description = "Controlled tool execution gateway and audit replay system for AI agents"
 requires-python = ">=3.11"
 dependencies = [
@@ -27,7 +27,7 @@ gateway-evaluator = "evaluator.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["src*", "evaluator*"]
+include = ["src*", "evaluator*", "mcp_servers*"]
 
 [tool.pytest.ini_options]
 testpaths = ["eval"]
